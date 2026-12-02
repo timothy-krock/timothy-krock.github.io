@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Noyes | Material Regions</title>
+<link rel="stylesheet" href="/assets/css/style.css">
+<link rel="stylesheet" href="/assets/css/blog.css">
+<style>
+.thermal-post p{margin:1rem 0}.thermal-post nav{display:flex;gap:1rem;flex-wrap:wrap;margin:1rem 0 1.5rem}
+.thermal-post video{width:100%;max-height:78vh;aspect-ratio:4/3;background:#191c1f;border-radius:12px}
+.thermal-post output{display:block;margin:.75rem 0;color:var(--muted);font-variant-numeric:tabular-nums}
+.thermal-post img{width:100%;height:auto;border-radius:12px}.thermal-post table{border-collapse:collapse;width:100%;font-size:.9rem}
+.thermal-post th,.thermal-post td{text-align:left;padding:.7rem .5rem;border-bottom:1px solid var(--border)}
+.swatch{display:inline-block;width:14px;height:4px;margin-right:8px;vertical-align:middle}
+.photos,.tree-images{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1.5rem}.thermal-post figure{margin:0;min-width:0}
+.tree-pair{grid-column:1/-1}.thermal-post figcaption{font-weight:600;padding:.5rem 0}.thermal-post footer{margin-top:2rem;font-size:.85rem;color:var(--muted)}
+.thermal-back{display:inline-block;margin:1rem 1.5rem}.table-wrap{overflow-x:auto}
+@media(max-width:600px){.photos,.tree-images{grid-template-columns:1fr}.thermal-post th,.thermal-post td{padding:.5rem .25rem;font-size:.75rem}}
+</style>
+</head><body>
+<a class="thermal-back" href="/">← Back to Home</a>
+<main class="blog-post thermal-post">
+<h1 class="blog-title">Noyes: Material Regions</h1>
+<nav><a href="#thermal-video">Thermal orbit</a><a href="#temperatures">Radiometric temperatures</a><a href="#rgb-video">RGB reference</a></nav>
+<p>98 approved demolition flights. Each entire EO cloud is repainted from its own IR observations, including Naka and Lafferre roofs. No frozen July backdrop. Fixed sampling boxes and the same orbit as the RGB reference.</p>
+<video id="thermal-video" controls playsinline loop preload="metadata" poster="thermal_preview_0000.jpg?v=thermal-sequence-v4" src="roi_thermal_demolition_view.mp4?v=compact-video-v1"></video>
+<output id="capture" for="thermal-video">Flight 1 / 98: 20220728_1800hrs</output>
+<p>Ironbow represents relative thermal brightness, not calibrated temperature. Gray points have no valid IR sample. Equal time per flight, not elapsed calendar time; no exposure normalization or thermal interpolation.</p>
+<h2 id="temperatures">Radiometric Temperatures</h2>
+<p>All nine boxes across 98 flights: 23,049,777 voxel-flight records, including 16,886,292 with measured temperature. The 417,062,903 contributing image measurements and their EXIF capture times are retained. Missing temperatures remain NaN.</p>
+<nav><a href="#temperature-dots">Combined dots</a></nav>
+<div class="photos">
+<figure><a href="radiometry/chronological.png"><img src="radiometry/chronological.png" alt="All observed voxel-flight temperatures across chronological flights, grouped by material" loading="lazy"></a><figcaption>Across Flights</figcaption></figure>
+<figure><a href="radiometry/time_of_day.png"><img src="radiometry/time_of_day.png" alt="All observed voxel-flight temperatures by time of day, grouped by material" loading="lazy"></a><figcaption>Time of Day</figcaption></figure>
+</div>
+<p>Camera-derived Celsius from original radiometric images and embedded measurement settings, not display brightness. Every observed voxel contributes to both plots. Chicago time is assumed where EXIF has no offset; seven folder / EXIF clock discrepancies were identified. Voxel IDs are flight-specific, with registered XYZ retained.</p>
+<h2 id="temperature-dots">Combined Material Medians</h2>
+<p>All five materials together. Each dot is the median voxel temperature for one material in one flight, with the same colors as the sampling boxes. </p>
+<div class="photos">
+<figure><a href="radiometry/chronological_dots.png"><img src="radiometry/chronological_dots.png" alt="Combined dot-only temperature medians across flights for Naka roof, Lafferre roof, road, sidewalk, and trees" loading="lazy"></a><figcaption>Across Flights: Medians Only</figcaption></figure>
+<figure><a href="radiometry/time_of_day_dots.png"><img src="radiometry/time_of_day_dots.png" alt="Combined dot-only temperature medians by time of day for Naka roof, Lafferre roof, road, sidewalk, and trees" loading="lazy"></a><figcaption>Time of Day: Medians Only</figcaption></figure>
+</div>
+<h2>RGB Reference</h2>
+<p>September 20, 2022, 10:20 flight. Full 5,119,471-point cloud. Region placement approved; material purity and cross-date consistency remain unverified.</p>
+<video id="rgb-video" controls playsinline loop preload="metadata" poster="preview_0000.jpg?v=thermal-sequence-v4" src="roi_orbit_view.mp4?v=compact-video-v1"></video>
+<nav><a href="overview.jpg?v=thermal-sequence-v4">North-up overview</a></nav>
+<div class="table-wrap"><table>
+<thead><tr><th>Region</th><th>East x North x Height (m)</th><th>Reference-model points</th></tr></thead>
+<tbody>
+<tr><td><span class="swatch" style="background:#4bcdff"></span>1 Naka roof</td><td>20 x 16 x 5</td><td>29,312</td></tr>
+<tr><td><span class="swatch" style="background:#ffb74b"></span>2 Lafferre roof</td><td>15 x 15 x 6</td><td>28,509</td></tr>
+<tr><td><span class="swatch" style="background:#f4719a"></span>3 Road</td><td>4 boxes, each 2 x 20 x 4</td><td>13,387</td></tr>
+<tr><td><span class="swatch" style="background:#f2eb73"></span>4 Sidewalk</td><td>6 x 6 x 5</td><td>5,081</td></tr>
+<tr><td><span class="swatch" style="background:#55e69f"></span>5 Trees</td><td>50 x 20 x 20<br>20 x 50 x 20</td><td>173,241</td></tr>
+</tbody></table></div>
+<p>Road: original box 3a plus three separate boxes directly north (3b, 3c, 3d), each fitted to the local road elevation. Sidewalk: expanded 1 m on all horizontal sides and 2 m upward. Naka: expanded 3 m north and south, 10 m east. Lafferre: expanded 5 m north and east. Both tree volumes retain their raised placement and share the Trees label. Counts are reconstructed points inside the proposed boxes, not verified material labels.</p>
+<h2>North-up Placement</h2><a href="overview.jpg?v=expanded-regions-v3"><img src="overview.jpg?v=expanded-regions-v3" alt="North-up EO cloud showing nine proposed sampling footprints across five material groups" loading="lazy"></a>
+<h2>EO Image Checks</h2>
+<div class="photos">
+<figure><a href="naka_eo_check.jpg?v=expanded-regions-v3"><img src="naka_eo_check.jpg?v=expanded-regions-v3" alt="Expanded Naka roof candidate projected into an EO photograph" loading="lazy"></a><figcaption>1 Naka roof</figcaption></figure>
+<figure><a href="lafferre_eo_check.jpg?v=expanded-regions-v3"><img src="lafferre_eo_check.jpg?v=expanded-regions-v3" alt="Expanded Lafferre roof candidate projected into an EO photograph" loading="lazy"></a><figcaption>2 Lafferre roof</figcaption></figure>
+<figure><a href="road_eo_check.jpg?v=expanded-regions-v3"><img src="road_eo_check.jpg?v=expanded-regions-v3" alt="Original road box south of the crosswalk" loading="lazy"></a><figcaption>3a Road: original</figcaption></figure>
+<figure><a href="road_north1_eo_check.jpg?v=expanded-regions-v3"><img src="road_north1_eo_check.jpg?v=expanded-regions-v3" alt="First additional road strip north of the original box" loading="lazy"></a><figcaption>3b Road: north 1</figcaption></figure>
+<figure><a href="road_north2_eo_check.jpg?v=expanded-regions-v3"><img src="road_north2_eo_check.jpg?v=expanded-regions-v3" alt="Second additional road strip with its own elevation band" loading="lazy"></a><figcaption>3c Road: north 2</figcaption></figure>
+<figure><a href="road_north3_eo_check.jpg?v=expanded-regions-v3"><img src="road_north3_eo_check.jpg?v=expanded-regions-v3" alt="Northernmost road strip with its own elevation band" loading="lazy"></a><figcaption>3d Road: north 3</figcaption></figure>
+<figure><a href="sidewalk_eo_check.jpg?v=expanded-regions-v3"><img src="sidewalk_eo_check.jpg?v=expanded-regions-v3" alt="Expanded sidewalk candidate north of Lafferre" loading="lazy"></a><figcaption>4 Sidewalk</figcaption></figure>
+<figure class="tree-pair"><div class="tree-images">
+<a href="trees_eo_check.jpg?v=expanded-regions-v3"><img src="trees_eo_check.jpg?v=expanded-regions-v3" alt="Trees 5a: raised northern volume" loading="lazy"></a>
+<a href="trees_south_eo_check.jpg?v=expanded-regions-v3"><img src="trees_south_eo_check.jpg?v=expanded-regions-v3" alt="Trees 5b: raised southward extension" loading="lazy"></a>
+</div><figcaption>5 Trees: northern volume (5a) and southward extension (5b)</figcaption></figure>
+</div>
+<footer>Material purity and cross-date consistency remain unverified. Thermal-inertia analysis requires original radiometric measurements, not display brightness. Building reference: <a href="https://operations.missouri.edu/sites/default/files/2025-10/campus_map_8062025a.pdf">MU campus map</a>.</footer>
+</main>
+<script src="thermal_flight_index.js"></script>
+<script>
+const video = document.getElementById('thermal-video');
+const capture = document.getElementById('capture');
+try {
+  const manifest = window.noyesThermalFlightIndex;
+  function updateCapture() {
+    const frame = Math.min(manifest.frame_count - 1, Math.floor(video.currentTime * manifest.fps));
+    const index = manifest.flights.findIndex(flight => frame >= flight.frames[0] && frame < flight.frames[1]);
+    if (index >= 0) capture.textContent = `Flight ${index + 1} / ${manifest.flights.length}: ${manifest.flights[index].flight}`;
+  }
+  video.addEventListener('timeupdate', updateCapture);
+  video.addEventListener('seeked', updateCapture);
+  updateCapture();
+} catch (error) { capture.textContent = 'Capture index unavailable'; }
+</script>
+</body>
+</html>
