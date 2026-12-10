@@ -1,0 +1,680 @@
+<!DOCTYPE html> 
+<html lang='en-US' xml:lang='en-US'> 
+<head><title>Tim’s Tutorial on Computer Vision · Tim Krock</title> 
+<meta charset='utf-8' /> 
+<meta content='TeX4ht (https://tug.org/tex4ht/)' name='generator' /> 
+<meta content='width=device-width,initial-scale=1' name='viewport' /> 
+<link href='index.css' rel='stylesheet' type='text/css' /> 
+<meta content='index.tex' name='src' /> 
+</head><body><main>                                                                
+<p class='indent'>
+<a id='x1-2r1'></a>
+</p>
+   <h1 class='appendixHead' id='tims-tutorial-on-computer-vision'><span class='titlemark'>Appendix A</span><br /><a id='x1-1000A'></a>Tim’s Tutorial on Computer Vision</h1><details><summary>Contents</summary><nav aria-label="Tutorial sections"><ul><li><a href="#camera-positions">Camera Positions</a></li><li><a href="#camera-translations">Camera Translations</a></li><li><a href="#epipolar-geometry">Epipolar Geometry</a></li><li><a href="#essential-and-fundamental-matrices">Essential and Fundamental Matrices</a></li><li><a href="#latitude-and-longitude">Latitude and Longitude</a></li><li><a href="#geoid">Geoid</a></li><li><a href="#bundle-adjustment-for-sequential-imagery">Bundle Adjustment for Sequential Imagery</a></li><li><a href="#video-based-d">Video Based 3D</a></li><li><a href="#bibliography">Bibliography</a></li></ul></nav></details>
+   <figure class='figure'> 
+<p class='noindent' id='gptforestgreencamera-pose-and-image-formation'><img src="images/pnp_phone_cube_aimed_centered.webp" width="3000" height="1334" alt="A picture can only have been taken from one position, one angle." /> <a id='x1-1001r1'></a>
+</p>
+<figcaption class='caption'><span class='id'>Figure A.1: </span><span class='content'>A picture can only have been taken from one position, one angle. </span></figcaption>
+   </figure>
+<p class='indent'>   Each picture can only be taken from one place. Ex. ”I’m standing south of
+Walmmart, the sun is on my right and and McDonald’s is in front of me.” That
+should be enough information to know where you are. We can do the same thing with
+a camera to calculate where a picture was taken. (It’s a little harder in 3D.) This is
+called the perspective n point algorithm.
+</p>
+   <figure class='figure'> 
+<p class='noindent' id='gptforestgreenthe-pinhole-camera-model'><img src="images/camera_model_centered.webp" width="2400" height="959" alt="camera model" loading="lazy" /> <a id='x1-1002r2'></a>
+</p>
+<figcaption class='caption'><span class='id'>Figure A.2: </span><span class='content'>camera model                                            </span></figcaption>
+   </figure>
+<p class='indent'>   Before we go further, a refresher on how cameras work is appropriate. Light from
+the world is allowed through a small pinhole (aperture) and directed onto a chip
+covered with zillions of little photosites, light sensitive sensors, pixels. Pixel readings
+are are stacked into a grid and made into pictures. A camera intrinsics matrix
+<math display='inline' xmlns='http://www.w3.org/1998/Math/MathML'><mstyle mathvariant='bold'><mi>𝐊</mi></mstyle></math>
+describes how light is directed into the sensor, or focal plane of the camera.
+</p><table class='equation'><tr><td>
+<p class='indent'>
+</p><math class='equation' display='block' xmlns='http://www.w3.org/1998/Math/MathML'><mrow>
+<mstyle class='label' id='x1-1003r1'></mstyle><mstyle mathvariant='bold'><mi>𝐊</mi></mstyle> <mo class='MathClass-rel' stretchy='false'>=</mo>  <mrow><mo fence='true' form='prefix'>[</mo><mrow><mtable align='axis' class='array' columnlines='none none none none none none none none none' displaystyle='true' equalcolumns='false' equalrows='false' rowlines='none' style=''><mtr class='array-row'><mtd class='array-td' columnalign='center'> <msub><mrow><mi>f</mi></mrow><mrow><mi>x</mi></mrow></msub>  </mtd><mtd class='array-td' columnalign='center'>  <mn>0</mn>  </mtd><mtd class='array-td' columnalign='center'> <msub><mrow><mi>c</mi></mrow><mrow><mi>x</mi></mrow></msub>  </mtd>
+</mtr> <mtr class='array-row'><mtd class='array-td' columnalign='center'>  <mn>0</mn>  </mtd><mtd class='array-td' columnalign='center'> <msub><mrow><mi>f</mi></mrow><mrow><mi>y</mi></mrow></msub>  </mtd><mtd class='array-td' columnalign='center'>  <msub><mrow><mi>c</mi></mrow><mrow><mi>y</mi></mrow></msub>  </mtd>
+</mtr> <mtr class='array-row'><mtd class='array-td' columnalign='center'>  <mn>0</mn>  </mtd><mtd class='array-td' columnalign='center'>  <mn>0</mn>  </mtd><mtd class='array-td' columnalign='center'>  <mn>1</mn>  </mtd></mtr> </mtable>                                                                                  </mrow><mo fence='true' form='postfix'>]</mo></mrow>
+</mrow></math></td><td class='eq-no'>(A.1)</td></tr></table>
+<p class='noindent'>where <math display='inline' xmlns='http://www.w3.org/1998/Math/MathML'><mi>f</mi></math> is focal
+length, and <math display='inline' xmlns='http://www.w3.org/1998/Math/MathML'><mi>c</mi></math>
+is the principal point which is basically just like the center of our field field
+of view in our eyes. Before calibration, we assume it is the center of the
+image.
+</p><p class='indent'>   You can cast a ray out of the camera—this is called back-projecting—using the
+<math display='inline' xmlns='http://www.w3.org/1998/Math/MathML'><mstyle mathvariant='bold'><mi>𝐊</mi></mstyle></math>
+matrix. It’s called back projecting because instead of letting a ray of light
+into the camera, you send it back out into the world. You can pick a pixel
+<math display='inline' xmlns='http://www.w3.org/1998/Math/MathML'><mrow><mo class='MathClass-open' stretchy='false'>(</mo><mi>u</mi><mo class='MathClass-punc' stretchy='false'>,</mo><mi>v</mi><mo class='MathClass-close' stretchy='false'>)</mo></mrow></math>, and cast
+a ray <math display='inline' xmlns='http://www.w3.org/1998/Math/MathML'><msub><mrow><mstyle mathvariant='bold'><mi>𝐝</mi></mstyle></mrow><mrow><mstyle mathvariant='normal'><mi>cam</mi></mstyle></mrow></msub></math>
+out into the world in camera coordinates with </p><table class='equation'><tr><td>
+<p class='indent'>
+</p><math class='equation' display='block' xmlns='http://www.w3.org/1998/Math/MathML'><mrow>
+<mstyle class='label' id='x1-1004r2'></mstyle><msub><mrow><mstyle mathvariant='bold'><mi>𝐝</mi></mstyle></mrow><mrow><mstyle mathvariant='normal'><mi>cam</mi></mstyle></mrow></msub> <mo class='MathClass-rel' stretchy='false'>=</mo><msup><mrow> <mstyle mathvariant='bold'><mi>𝐊</mi></mstyle></mrow><mrow><mo class='MathClass-bin' stretchy='false'>−</mo><mn>1</mn></mrow></msup> <mrow><mo fence='true' form='prefix'>[</mo><mrow><mtable align='axis' class='array' columnlines='none none none none none none none none none' displaystyle='true' equalcolumns='false' equalrows='false' rowlines='none' style=''> <mtr class='array-row'><mtd class='array-td' columnalign='center'>  <mi>u</mi> </mtd></mtr> <mtr class='array-row'><mtd class='array-td' columnalign='center'> <mi>v</mi></mtd>
+</mtr><mtr class='array-row'><mtd class='array-td' columnalign='center'> <mn>1</mn>  </mtd></mtr> </mtable>                                                                                                </mrow><mo fence='true' form='postfix'>]</mo></mrow> <mo class='MathClass-rel' stretchy='false'>=</mo>  <mrow><mo fence='true' form='prefix'>[</mo><mrow><mtable align='axis' class='array' columnlines='none none none none none none none none none' displaystyle='true' equalcolumns='false' equalrows='false' rowlines='none' style=''><mtr class='array-row'><mtd class='array-td' columnalign='center'> <mn>1</mn><mo class='MathClass-bin' stretchy='false'>∕</mo><msub><mrow><mi>f</mi></mrow><mrow><mi>x</mi></mrow></msub>  </mtd><mtd class='array-td' columnalign='center'>    <mn>0</mn>    </mtd><mtd class='array-td' columnalign='center'> <mo class='MathClass-bin' stretchy='false'>−</mo><msub><mrow><mi>c</mi></mrow><mrow><mi>x</mi></mrow></msub><mo class='MathClass-bin' stretchy='false'>∕</mo><msub><mrow><mi>f</mi></mrow><mrow><mi>x</mi></mrow></msub>  </mtd>
+</mtr> <mtr class='array-row'><mtd class='array-td' columnalign='center'>    <mn>0</mn>    </mtd><mtd class='array-td' columnalign='center'> <mn>1</mn><mo class='MathClass-bin' stretchy='false'>∕</mo><msub><mrow><mi>f</mi></mrow><mrow><mi>y</mi></mrow></msub>  </mtd><mtd class='array-td' columnalign='center'>  <mo class='MathClass-bin' stretchy='false'>−</mo><msub><mrow><mi>c</mi></mrow><mrow><mi>y</mi></mrow></msub><mo class='MathClass-bin' stretchy='false'>∕</mo><msub><mrow><mi>f</mi></mrow><mrow><mi>y</mi></mrow></msub>  </mtd>
+</mtr> <mtr class='array-row'><mtd class='array-td' columnalign='center'>    <mn>0</mn>    </mtd><mtd class='array-td' columnalign='center'>    <mn>0</mn>    </mtd><mtd class='array-td' columnalign='center'>      <mn>1</mn>      </mtd></mtr> </mtable>                                                                     </mrow><mo fence='true' form='postfix'>]</mo></mrow> <mrow><mo fence='true' form='prefix'>[</mo><mrow><mtable align='axis' class='array' columnlines='none none none none none none none none none' displaystyle='true' equalcolumns='false' equalrows='false' rowlines='none' style=''><mtr class='array-row'><mtd class='array-td' columnalign='center'> <mi>u</mi> </mtd></mtr> <mtr class='array-row'><mtd class='array-td' columnalign='center'> <mi>v</mi></mtd>
+</mtr><mtr class='array-row'><mtd class='array-td' columnalign='center'> <mn>1</mn>  </mtd></mtr> </mtable>                                                                                                </mrow><mo fence='true' form='postfix'>]</mo></mrow> <mo class='MathClass-rel' stretchy='false'>=</mo>  <mrow><mo fence='true' form='prefix'>[</mo><mrow><mtable align='axis' class='array' columnlines='none none none none none none none none none' displaystyle='true' equalcolumns='false' equalrows='false' rowlines='none' style=''><mtr class='array-row'><mtd class='array-td' columnalign='center'> <mo class='MathClass-open' stretchy='false'>(</mo><mi>u</mi> <mo class='MathClass-bin' stretchy='false'>−</mo> <msub><mrow><mi>c</mi></mrow><mrow><mi>x</mi></mrow></msub><mo class='MathClass-close' stretchy='false'>)</mo><mo class='MathClass-bin' stretchy='false'>∕</mo><msub><mrow><mi>f</mi></mrow><mrow><mi>x</mi></mrow></msub>  </mtd>
+</mtr> <mtr class='array-row'><mtd class='array-td' columnalign='center'>  <mo class='MathClass-open' stretchy='false'>(</mo><mi>v</mi> <mo class='MathClass-bin' stretchy='false'>−</mo> <msub><mrow><mi>c</mi></mrow><mrow><mi>y</mi></mrow></msub><mo class='MathClass-close' stretchy='false'>)</mo><mo class='MathClass-bin' stretchy='false'>∕</mo><msub><mrow><mi>f</mi></mrow><mrow><mi>y</mi></mrow></msub>  </mtd>
+</mtr> <mtr class='array-row'><mtd class='array-td' columnalign='center'>         <mn>1</mn>        </mtd></mtr> </mtable>                                                                                  </mrow><mo fence='true' form='postfix'>]</mo></mrow><mo class='MathClass-punc' stretchy='false'>.</mo>
+</mrow></math></td><td class='eq-no'>(A.2)</td></tr></table>
+<p class='noindent'>
+</p>
+   <h3 class='sectionHead' id='camera-positions'><span class='titlemark'>A.1   </span> <a id='x1-2000A.1'></a>Camera Positions</h3>
+   <figure class='figure'> 
+<p class='noindent' id='camera-poses-in-cartesian-coordinates'><img src="images/camera175_world_coordinates_centered.webp" width="2400" height="1162" alt="Camera Poses in Cartesian Coordinates" loading="lazy" /> <a id='x1-2001r3'></a>
+</p>
+<figcaption class='caption'><span class='id'>Figure A.3: </span><span class='content'>Camera Poses in Cartesian Coordinates                      </span></figcaption>
+   </figure>
+<p class='indent'>   Camera poses are often stored relative to the world in a cartesian coordiante vector
+<math display='inline' xmlns='http://www.w3.org/1998/Math/MathML'><mrow><mstyle mathvariant='bold'><mi>𝐂</mi></mstyle> <mo class='MathClass-rel' stretchy='false'>=</mo> <mo class='MathClass-open' stretchy='false'>[</mo><msub><mrow><mi>C</mi></mrow><mrow><mi>x</mi></mrow></msub><mo class='MathClass-punc' stretchy='false'>,</mo><msub><mrow><mi>C</mi></mrow><mrow><mi>y</mi></mrow></msub><mo class='MathClass-punc' stretchy='false'>,</mo><msub><mrow><mi>C</mi></mrow><mrow><mi>z</mi></mrow></msub><mo class='MathClass-close' stretchy='false'>]</mo></mrow></math>
+</p>
+   <figure class='figure'> 
+<p class='noindent' id='camera-poses-in-camera-centric-coordinates'><img src="images/camera175_camera_coordinates_teal_centered.webp" width="2400" height="783" alt="Camera Poses in Camera Centric Coordinates" loading="lazy" /> <a id='x1-2002r4'></a>
+</p>
+<figcaption class='caption'><span class='id'>Figure A.4: </span><span class='content'>Camera Poses in Camera Centric Coordinates                 </span></figcaption>
+   </figure>
+<p class='indent'>   Within computer vision, camera poses are also often stored in “camera
+coordinates”, which confused me for seven years so I will be over-explaining.
+Think of yourself as the camera. The origin is your head, or your eye or
+perhaps most correctly the lens of your eye. The camera coordinates are you,
+the thing moving through space, a thing often moving through space. the
+x and y axis are up and down, and left and right, and z is forward. Z is
+also called the “look-at” vector. In robotics and computer vision it can be
+handy and convenient to operate in this coordinate system. You still need a
+way to locate yourself in world positions. We store our camera poses as
+<math display='inline' xmlns='http://www.w3.org/1998/Math/MathML'><mrow><mo class='MathClass-open' stretchy='false'>[</mo><mstyle mathvariant='bold'><mi>𝐑</mi></mstyle><mo class='MathClass-rel' stretchy='false'>∣</mo><mstyle mathvariant='bold'><mi>𝐭</mi></mstyle><mo class='MathClass-close' stretchy='false'>]</mo></mrow></math> where
+<math display='inline' xmlns='http://www.w3.org/1998/Math/MathML'><mstyle mathvariant='bold'><mi>𝐑</mi></mstyle></math> is the
+world-to-camera <math display='inline' xmlns='http://www.w3.org/1998/Math/MathML'><mrow><mn>3</mn> <mo class='MathClass-bin' stretchy='false'>×</mo> <mn>3</mn></mrow></math>
+rotation, and <math display='inline' xmlns='http://www.w3.org/1998/Math/MathML'><mstyle mathvariant='bold'><mi>𝐭</mi></mstyle></math>
+is translation from the camera to the origin from the POV of the camera. Whereas
+camera poses in world coordinates say “I am 1 kilometer north and 4 kilometers west
+and .5 kilometers above my home,” camera coordiantes say “I am looking at my
+home and it’s 4.5 kilometers away.”
+</p>
+   <h3 class='sectionHead' id='camera-translations'><span class='titlemark'>A.2   </span> <a id='x1-3000A.2'></a>Camera Translations</h3>
+<p class='noindent'>Both coordinate systems, camera coordinates and cartesian, have their conveniences.
+Camera coordinates are handy for denoting something 10m in front of me, or in front
+of the camera. Whereas cartesian coordinates are handy for denoting that something
+is 10m to my north or above me, or 10m in the air. However, they tend to be clunkier
+when we want to convey one in the other.
+</p>
+   <figure class='figure'> 
+<p class='noindent' id='cartesian-translations-in-camera-coordinates'><img src="images/two_cameras_z40_centered.webp" width="2400" height="1133" alt="Cartesian Translations in Camera Coordinates" loading="lazy" /> <a id='x1-3001r5'></a>
+</p>
+<figcaption class='caption'><span class='id'>Figure A.5: </span><span class='content'>Cartesian Translations in Camera Coordinates                </span></figcaption>
+   </figure>
+<p class='indent'>   Lets say that we want to move a camera from position
+<math display='inline' xmlns='http://www.w3.org/1998/Math/MathML'><msub><mrow><mstyle mathvariant='bold'><mi>𝐂</mi></mstyle></mrow><mrow><mn>1</mn></mrow></msub></math> to position
+<math display='inline' xmlns='http://www.w3.org/1998/Math/MathML'><msub><mrow><mstyle mathvariant='bold'><mi>𝐂</mi></mstyle></mrow><mrow><mn>2</mn></mrow></msub></math> like in Fig. <a href='#cartesian-translations-in-camera-coordinates'>A.5</a>,
+down 40 units. <math display='inline' xmlns='http://www.w3.org/1998/Math/MathML'><mrow><mi mathvariant='normal'>Δ</mi><mstyle mathvariant='bold'><mi>𝐂</mi></mstyle> <mo class='MathClass-rel' stretchy='false'>=</mo> <msup><mrow><mo class='MathClass-open' stretchy='false'>(</mo><mn>0</mn><mo class='MathClass-punc' stretchy='false'>,</mo><mn>0</mn><mo class='MathClass-punc' stretchy='false'>,</mo><mi mathvariant='normal'>Δ</mi><msub><mrow><mi>C</mi></mrow><mrow><mi>z</mi></mrow></msub><mo class='MathClass-close' stretchy='false'>)</mo></mrow><mrow><mstyle mathvariant='sans-serif'><mi>𝖳</mi></mstyle></mrow></msup></mrow></math>.
+In cartesian coordinates this is easy. I can just subtract 40 from
+<math display='inline' xmlns='http://www.w3.org/1998/Math/MathML'><msub><mrow><mi>C</mi></mrow><mrow><mi>z</mi></mrow></msub></math>.
+<math display='inline' xmlns='http://www.w3.org/1998/Math/MathML'><mrow><msub><mrow><mstyle mathvariant='bold'><mi>𝐂</mi></mstyle></mrow><mrow><mn>2</mn></mrow></msub> <mo class='MathClass-rel' stretchy='false'>=</mo><msub><mrow> <mstyle mathvariant='bold'><mi>𝐂</mi></mstyle></mrow><mrow><mn>1</mn></mrow></msub> <mo class='MathClass-bin' stretchy='false'>+</mo> <mi mathvariant='normal'>Δ</mi><mstyle mathvariant='bold'><mi>𝐂</mi></mstyle></mrow></math>. In
+camera coordinates, I have to find the movement from the point of view of the
+camera. In Fig. <a href='#cartesian-translations-in-camera-coordinates'>A.5</a>, cameras are looking downward and forward, so from their point
+of view, down is also a little forward. To update their camera translation
+<math display='inline' xmlns='http://www.w3.org/1998/Math/MathML'><mstyle mathvariant='bold'><mi>𝐭</mi></mstyle></math>, the translation
+by <math display='inline' xmlns='http://www.w3.org/1998/Math/MathML'><mrow><mi mathvariant='normal'>Δ</mi><mstyle mathvariant='bold'><mi>𝐂</mi></mstyle></mrow></math> in camera
+coordinates is <math display='inline' xmlns='http://www.w3.org/1998/Math/MathML'><mrow><mi mathvariant='normal'>Δ</mi><mstyle mathvariant='bold'><mi>𝐭</mi></mstyle> <mo class='MathClass-rel' stretchy='false'>=</mo> <mo class='MathClass-bin' stretchy='false'>−</mo><mstyle mathvariant='bold'><mi>𝐑</mi></mstyle><mi mathvariant='normal'>Δ</mi><mstyle mathvariant='bold'><mi>𝐂</mi></mstyle></mrow></math>.
+</p>
+   <figure class='figure'> 
+<p class='noindent' id='camera-translations-in-cartesian-coordinates'><img src="images/two_cameras_KRt_centered.webp" width="2400" height="1133" alt="Camera Translations in Cartesian Coordinates" loading="lazy" /> <a id='x1-3002r6'></a>
+</p>
+<figcaption class='caption'><span class='id'>Figure A.6: </span><span class='content'>Camera Translations in Cartesian Coordinates                </span></figcaption>
+   </figure>
+<p class='indent'>   Conversely, camera coordinates are great for communicating
+<math display='inline' xmlns='http://www.w3.org/1998/Math/MathML'><msub><mrow><mstyle mathvariant='bold'><mi>𝐂</mi></mstyle></mrow><mrow><mn>2</mn></mrow></msub></math> is 50 units
+ahead of <math display='inline' xmlns='http://www.w3.org/1998/Math/MathML'><msub><mrow><mstyle mathvariant='bold'><mi>𝐂</mi></mstyle></mrow><mrow><mn>1</mn></mrow></msub></math>,
+<math display='inline' xmlns='http://www.w3.org/1998/Math/MathML'><mrow><mi mathvariant='normal'>Δ</mi><mstyle mathvariant='bold'><mi>𝐭</mi></mstyle> <mo class='MathClass-rel' stretchy='false'>=</mo> <msup><mrow><mo class='MathClass-open' stretchy='false'>(</mo><mn>0</mn><mo class='MathClass-punc' stretchy='false'>,</mo><mn>0</mn><mo class='MathClass-punc' stretchy='false'>,</mo><mo class='MathClass-bin' stretchy='false'>−</mo><mn>50</mn><mo class='MathClass-close' stretchy='false'>)</mo></mrow><mrow><mstyle mathvariant='sans-serif'><mi>𝖳</mi></mstyle></mrow></msup></mrow></math>. The change in
+world coordinates is <math display='inline' xmlns='http://www.w3.org/1998/Math/MathML'><mrow><mi mathvariant='normal'>Δ</mi><mstyle mathvariant='bold'><mi>𝐂</mi></mstyle> <mo class='MathClass-rel' stretchy='false'>=</mo> <mo class='MathClass-bin' stretchy='false'>−</mo><msup><mrow><mstyle mathvariant='bold'><mi>𝐑</mi></mstyle></mrow><mrow><mstyle mathvariant='sans-serif'><mi>𝖳</mi></mstyle></mrow></msup><mi mathvariant='normal'>Δ</mi><mstyle mathvariant='bold'><mi>𝐭</mi></mstyle></mrow></math>.
+</p>
+   <figure class='figure'> 
+<p class='noindent' id='back-projecting-a-ray-into-the-world'><img src="images/pinhole_single_arrow_ray_centered.webp" width="2400" height="959" alt="Back Projecting a Ray into the World" loading="lazy" /> <a id='x1-3003r7'></a>
+</p>
+<figcaption class='caption'><span class='id'>Figure A.7: </span><span class='content'>Back Projecting a Ray into the World                       </span></figcaption>
+   </figure>
+<p class='indent'>   We can trace the route that a ray of light took to reach a given pixel
+on the camera sensor. We can follow that back out of the camera into the
+world. This is back projection. We know that, if we pick a pixel in an image
+corresponding with a corner, and back project a ray from that pixel into the
+scene, that corner lies somewhere along that ray in the real world. For a pixel
+<math display='inline' xmlns='http://www.w3.org/1998/Math/MathML'><mrow><mstyle mathvariant='bold'><mi>𝐱</mi></mstyle> <mo class='MathClass-rel' stretchy='false'>=</mo> <mo class='MathClass-open' stretchy='false'>(</mo><mi>u</mi><mo class='MathClass-punc' stretchy='false'>,</mo><mi>v</mi><mo class='MathClass-close' stretchy='false'>)</mo></mrow></math>, or in homogeneous
+coordinates, <math display='inline' xmlns='http://www.w3.org/1998/Math/MathML'><mrow><mover accent='true'><mrow><mstyle mathvariant='bold'><mi>𝐱</mi></mstyle></mrow><mo accent='true'>~</mo></mover> <mo class='MathClass-rel' stretchy='false'>=</mo> <msup><mrow><mo class='MathClass-open' stretchy='false'>(</mo><mi>u</mi><mo class='MathClass-punc' stretchy='false'>,</mo><mi>v</mi><mo class='MathClass-punc' stretchy='false'>,</mo><mn>1</mn><mo class='MathClass-close' stretchy='false'>)</mo></mrow><mrow><mstyle mathvariant='sans-serif'><mi>𝖳</mi></mstyle></mrow></msup></mrow></math>,
+the path of the ray in world coordinates is </p><table class='equation'><tr><td>
+<p class='indent'>
+</p><math class='equation' display='block' xmlns='http://www.w3.org/1998/Math/MathML'><mrow>
+<mstyle class='label' id='x1-3004r3'></mstyle><mtable class='aligned' rowlines='none none none none none none none none none none none none' style=''><mtr><mtd columnalign='right'><mstyle mathvariant='bold'><mi>𝐗</mi></mstyle><mo class='MathClass-open' stretchy='false'>(</mo><mi>λ</mi><mo class='MathClass-close' stretchy='false'>)</mo></mtd><mtd columnalign='left'> <mo class='MathClass-rel' stretchy='false'>=</mo> <mstyle mathvariant='bold'><mi>𝐂</mi></mstyle> <mo class='MathClass-bin' stretchy='false'>+</mo> <mi>λ</mi><msup><mrow><mstyle mathvariant='bold'><mi>𝐑</mi></mstyle></mrow><mrow><mstyle mathvariant='sans-serif'><mi>𝖳</mi></mstyle></mrow></msup><msup><mrow><mstyle mathvariant='bold'><mi>𝐊</mi></mstyle></mrow><mrow><mo class='MathClass-bin' stretchy='false'>−</mo><mn>1</mn></mrow></msup><mover accent='true'><mrow><mstyle mathvariant='bold'><mi>𝐱</mi></mstyle></mrow><mo accent='true'>~</mo></mover><mo class='MathClass-punc' stretchy='false'>,</mo><mspace class='qquad' width='2em'></mspace><mi>λ</mi> <mo class='MathClass-rel' stretchy='false'>≥</mo> <mn>0</mn><mo class='MathClass-punc' stretchy='false'>,</mo></mtd>                                                                                                                                                                                                                                                    <mtd columnalign='right'></mtd>
+</mtr><mtr><mtd columnalign='right'></mtd>    <mtd columnalign='left'> <mo class='MathClass-rel' stretchy='false'>=</mo>  <mrow><mo fence='true' form='prefix'>[</mo><mrow><mtable align='axis' class='array' columnlines='none none none none none none none none none' displaystyle='true' equalcolumns='false' equalrows='false' rowlines='none' style=''><mtr class='array-row'><mtd class='array-td' columnalign='center'> <msub><mrow><mi>C</mi></mrow><mrow><mi>x</mi></mrow></msub>  </mtd>
+</mtr> <mtr class='array-row'><mtd class='array-td' columnalign='center'>  <msub><mrow><mi>C</mi></mrow><mrow><mi>y</mi></mrow></msub>  </mtd>
+</mtr> <mtr class='array-row'><mtd class='array-td' columnalign='center'>  <msub><mrow><mi>C</mi></mrow><mrow><mi>z</mi></mrow></msub>  </mtd></mtr> </mtable>                                                                                                </mrow><mo fence='true' form='postfix'>]</mo></mrow> <mo class='MathClass-bin' stretchy='false'>+</mo> <mi>λ</mi> <mrow><mo fence='true' form='prefix'>[</mo><mrow><mtable align='axis' class='array' columnlines='none none none none none none none none none' displaystyle='true' equalcolumns='false' equalrows='false' rowlines='none' style=''><mtr class='array-row'><mtd class='array-td' columnalign='center'> <msub><mrow><mi>r</mi></mrow><mrow><mn>11</mn></mrow></msub>  </mtd><mtd class='array-td' columnalign='center'>  <msub><mrow><mi>r</mi></mrow><mrow><mn>21</mn></mrow></msub>  </mtd><mtd class='array-td' columnalign='center'>  <msub><mrow><mi>r</mi></mrow><mrow><mn>31</mn></mrow></msub>  </mtd>
+</mtr> <mtr class='array-row'><mtd class='array-td' columnalign='center'>  <msub><mrow><mi>r</mi></mrow><mrow><mn>12</mn></mrow></msub>  </mtd><mtd class='array-td' columnalign='center'>  <msub><mrow><mi>r</mi></mrow><mrow><mn>22</mn></mrow></msub>  </mtd><mtd class='array-td' columnalign='center'>  <msub><mrow><mi>r</mi></mrow><mrow><mn>32</mn></mrow></msub>  </mtd>
+</mtr> <mtr class='array-row'><mtd class='array-td' columnalign='center'>  <msub><mrow><mi>r</mi></mrow><mrow><mn>13</mn></mrow></msub>  </mtd><mtd class='array-td' columnalign='center'>  <msub><mrow><mi>r</mi></mrow><mrow><mn>23</mn></mrow></msub>  </mtd><mtd class='array-td' columnalign='center'>  <msub><mrow><mi>r</mi></mrow><mrow><mn>33</mn></mrow></msub>  </mtd></mtr> </mtable>                                                                                                  </mrow><mo fence='true' form='postfix'>]</mo></mrow>  <mrow><mo fence='true' form='prefix'>[</mo><mrow><mtable align='axis' class='array' columnlines='none none none none none none none none none' displaystyle='true' equalcolumns='false' equalrows='false' rowlines='none' style=''> <mtr class='array-row'><mtd class='array-td' columnalign='center'>  <mn>1</mn><mo class='MathClass-bin' stretchy='false'>∕</mo><msub><mrow><mi>f</mi></mrow><mrow><mi>x</mi></mrow></msub>  </mtd><mtd class='array-td' columnalign='center'>    <mn>0</mn>    </mtd><mtd class='array-td' columnalign='center'> <mo class='MathClass-bin' stretchy='false'>−</mo><msub><mrow><mi>c</mi></mrow><mrow><mi>x</mi></mrow></msub><mo class='MathClass-bin' stretchy='false'>∕</mo><msub><mrow><mi>f</mi></mrow><mrow><mi>x</mi></mrow></msub>  </mtd>
+</mtr> <mtr class='array-row'><mtd class='array-td' columnalign='center'>    <mn>0</mn>    </mtd><mtd class='array-td' columnalign='center'> <mn>1</mn><mo class='MathClass-bin' stretchy='false'>∕</mo><msub><mrow><mi>f</mi></mrow><mrow><mi>y</mi></mrow></msub>  </mtd><mtd class='array-td' columnalign='center'>  <mo class='MathClass-bin' stretchy='false'>−</mo><msub><mrow><mi>c</mi></mrow><mrow><mi>y</mi></mrow></msub><mo class='MathClass-bin' stretchy='false'>∕</mo><msub><mrow><mi>f</mi></mrow><mrow><mi>y</mi></mrow></msub>  </mtd>
+</mtr> <mtr class='array-row'><mtd class='array-td' columnalign='center'>    <mn>0</mn>    </mtd><mtd class='array-td' columnalign='center'>    <mn>0</mn>    </mtd><mtd class='array-td' columnalign='center'>      <mn>1</mn>      </mtd></mtr> </mtable>                                                                     </mrow><mo fence='true' form='postfix'>]</mo></mrow> <mrow><mo fence='true' form='prefix'>[</mo><mrow><mtable align='axis' class='array' columnlines='none none none none none none none none none' displaystyle='true' equalcolumns='false' equalrows='false' rowlines='none' style=''><mtr class='array-row'><mtd class='array-td' columnalign='center'> <mi>u</mi> </mtd></mtr> <mtr class='array-row'><mtd class='array-td' columnalign='center'> <mi>v</mi></mtd>
+</mtr><mtr class='array-row'><mtd class='array-td' columnalign='center'> <mn>1</mn>  </mtd></mtr> </mtable>                                                                                                </mrow><mo fence='true' form='postfix'>]</mo></mrow><mo class='MathClass-punc' stretchy='false'>.</mo></mtd></mtr></mtable>
+</mrow></math></td><td class='eq-no'>(A.3)</td></tr></table>
+<p class='noindent'>
+</p>
+   <figure class='figure'> 
+<p class='noindent' id='d-image-points-with-d-world-correspondences'><img src="images/keypoints_to_image_polished_neon_centered.webp" width="2400" height="827" alt="2D Image Points With 3D World Correspondences" loading="lazy" /> <a id='x1-3005r8'></a>
+</p>
+<figcaption class='caption'><span class='id'>Figure A.8: </span><span class='content'>2D Image Points With 3D World Correspondences             </span></figcaption>
+   </figure>
+<p class='indent'>   if you know where three points are in image space, and three points are in the
+3D world scene, you can solve for where the camera was when it took the
+picture
+</p><div class="draft"><p class='noindent'><span class='cmbx-10'>Note: </span>With known camera intrinsics, three non-collinear 3D points and their
+corresponding image points can yield up to four candidate camera poses, even with
+perfect measurements. This is the classical perspective-three-point (P3P) ambiguity.
+A fourth correspondence generally disambiguates the solutions, although special or
+degenerate configurations can remain ambiguous.
+</p></div>
+   <figure class='figure'> 
+<p class='noindent' id='gptforestgreentriangulation-from-two-camera-views'><img src="images/camera000_prime70_single_keypoint_sector_centered.webp" width="2400" height="1167" alt="if you know where a point is in two images, and if you know where those two images were taken, you can triangulate that point in 3d." loading="lazy" /> <a id='x1-3006r9'></a>
+</p>
+<figcaption class='caption'><span class='id'>Figure A.9: </span><span class='content'>if you know where a point is in two images, and if you know where
+those two images were taken, you can triangulate that point in 3d.          </span></figcaption>
+   </figure>
+   <figure class='figure'> 
+<p class='noindent' id='gptforestgreenpointcloud-reconstruction-from-correspondences'><img src="images/dense_reconstruction_depth_layers_centered.webp" width="2400" height="828" alt="With known correspondences and camera poses, you can create point clouds." loading="lazy" /> <a id='x1-3007r10'></a>
+</p>
+<figcaption class='caption'><span class='id'>Figure A.10: </span><span class='content'>With known correspondences and camera poses, you can create
+point clouds.                                                       </span></figcaption>
+   </figure>
+   <h3 class='sectionHead' id='epipolar-geometry'><span class='titlemark'>A.3   </span> <a id='x1-4000A.3'></a>Epipolar Geometry</h3>
+   <figure class='figure'> 
+<p class='noindent' id='gptforestgreenepipolar-geometry-and-corresponding-image-rays'><img src="images/epipolar_opaque_dashed_cropped.webp" width="1755" height="1061" alt="epipolar opaque dashed cropped" loading="lazy" /> <a id='x1-4001r11'></a>
+</p>
+<figcaption class='caption'><span class='id'>Figure A.11: </span><span class='content'>                                                      </span></figcaption>
+   </figure>
+<div class="draft"><p class='indent'>   For undistorted images, let <math display='inline' xmlns='http://www.w3.org/1998/Math/MathML'><msub><mrow><mstyle mathvariant='bold'><mi>𝐊</mi></mstyle></mrow><mrow><mi>i</mi></mrow></msub></math>
+be the intrinsics, <math display='inline' xmlns='http://www.w3.org/1998/Math/MathML'><msub><mrow><mstyle mathvariant='bold'><mi>𝐑</mi></mstyle></mrow><mrow><mi>i</mi></mrow></msub></math> the
+world-to-camera rotation, and <math display='inline' xmlns='http://www.w3.org/1998/Math/MathML'><msub><mrow><mstyle mathvariant='bold'><mi>𝐂</mi></mstyle></mrow><mrow><mi>i</mi></mrow></msub></math>
+the camera center in world coordinates. A left-image pixel
+<math display='inline' xmlns='http://www.w3.org/1998/Math/MathML'><mrow><msub><mrow><mstyle mathvariant='bold'><mi>𝐱</mi></mstyle></mrow><mrow><mn>1</mn></mrow></msub> <mo class='MathClass-rel' stretchy='false'>=</mo> <msup><mrow><mo class='MathClass-open' stretchy='false'>(</mo><msub><mrow><mi>u</mi></mrow><mrow><mn>1</mn></mrow></msub><mo class='MathClass-punc' stretchy='false'>,</mo><msub><mrow><mi>v</mi></mrow><mrow><mn>1</mn></mrow></msub><mo class='MathClass-punc' stretchy='false'>,</mo><mn>1</mn><mo class='MathClass-close' stretchy='false'>)</mo></mrow><mrow><mstyle mathvariant='sans-serif'><mi>𝖳</mi></mstyle></mrow></msup></mrow></math> defines a world-space ray
+with unknown depth <math display='inline' xmlns='http://www.w3.org/1998/Math/MathML'><mi>λ</mi></math>:
+</p><table class='equation-star'><tr><td>
+<math class='equation' display='block' xmlns='http://www.w3.org/1998/Math/MathML'><mrow>
+                <mstyle mathvariant='bold'><mi>𝐝</mi></mstyle> <mo class='MathClass-rel' stretchy='false'>=</mo><msubsup><mrow> <mstyle mathvariant='bold'><mi>𝐑</mi></mstyle></mrow><mrow><mn>1</mn></mrow><mrow><mstyle mathvariant='sans-serif'><mi>𝖳</mi></mstyle></mrow></msubsup><msubsup><mrow><mstyle mathvariant='bold'><mi>𝐊</mi></mstyle></mrow><mrow>
+<mn>1</mn></mrow><mrow><mo class='MathClass-bin' stretchy='false'>−</mo><mn>1</mn></mrow></msubsup><msub><mrow><mstyle mathvariant='bold'><mi>𝐱</mi></mstyle></mrow><mrow>
+<mn>1</mn></mrow></msub><mo class='MathClass-punc' stretchy='false'>,</mo><mspace class='qquad' width='2em'></mspace><mstyle mathvariant='bold'><mi>𝐗</mi></mstyle><mo class='MathClass-open' stretchy='false'>(</mo><mi>λ</mi><mo class='MathClass-close' stretchy='false'>)</mo> <mo class='MathClass-rel' stretchy='false'>=</mo><msub><mrow> <mstyle mathvariant='bold'><mi>𝐂</mi></mstyle></mrow><mrow><mn>1</mn></mrow></msub> <mo class='MathClass-bin' stretchy='false'>+</mo> <mi>λ</mi><mstyle mathvariant='bold'><mi>𝐝</mi></mstyle><mo class='MathClass-punc' stretchy='false'>,</mo><mspace class='quad' width='1em'></mspace><mi>λ</mi> <mo class='MathClass-rel' stretchy='false'>&gt;</mo> <mn>0</mn><mo class='MathClass-punc' stretchy='false'>.</mo>
+</mrow></math></td></tr></table>
+<p class='indent'>   The ray and the right camera center span the pink epipolar plane. In right-camera
+coordinates, its normal is </p><table class='equation-star'><tr><td>
+<math class='equation' display='block' xmlns='http://www.w3.org/1998/Math/MathML'><mrow><msub><mrow>
+                    <mstyle mathvariant='bold'><mi>𝐧</mi></mstyle></mrow><mrow><mn>2</mn></mrow></msub> <mo class='MathClass-rel' stretchy='false'>=</mo><mrow><mo class='MathClass-open' fence='true' mathsize='1.19em'>[</mo><mrow><msub><mrow><mstyle mathvariant='bold'><mi>𝐑</mi></mstyle></mrow><mrow><mn>2</mn></mrow></msub><mo class='MathClass-open' stretchy='false'>(</mo><msub><mrow><mstyle mathvariant='bold'><mi>𝐂</mi></mstyle></mrow><mrow><mn>1</mn></mrow></msub> <mo class='MathClass-bin' stretchy='false'>−</mo><msub><mrow><mstyle mathvariant='bold'><mi>𝐂</mi></mstyle></mrow><mrow><mn>2</mn></mrow></msub><mo class='MathClass-close' stretchy='false'>)</mo></mrow><mo class='MathClass-close' fence='true' mathsize='1.19em'>]</mo></mrow> <mo class='MathClass-bin' stretchy='false'>×</mo> <mo class='MathClass-open' stretchy='false'>(</mo><msub><mrow><mstyle mathvariant='bold'><mi>𝐑</mi></mstyle></mrow><mrow><mn>2</mn></mrow></msub><mstyle mathvariant='bold'><mi>𝐝</mi></mstyle><mo class='MathClass-close' stretchy='false'>)</mo><mo class='MathClass-punc' stretchy='false'>.</mo>
+</mrow></math></td></tr></table>
+<p class='indent'>   Any corresponding right-image pixel
+<math display='inline' xmlns='http://www.w3.org/1998/Math/MathML'><mrow><msub><mrow><mstyle mathvariant='bold'><mi>𝐱</mi></mstyle></mrow><mrow><mn>2</mn></mrow></msub> <mo class='MathClass-rel' stretchy='false'>=</mo> <msup><mrow><mo class='MathClass-open' stretchy='false'>(</mo><msub><mrow><mi>u</mi></mrow><mrow><mn>2</mn></mrow></msub><mo class='MathClass-punc' stretchy='false'>,</mo><msub><mrow><mi>v</mi></mrow><mrow><mn>2</mn></mrow></msub><mo class='MathClass-punc' stretchy='false'>,</mo><mn>1</mn><mo class='MathClass-close' stretchy='false'>)</mo></mrow><mrow><mstyle mathvariant='sans-serif'><mi>𝖳</mi></mstyle></mrow></msup></mrow></math> backprojects into
+this plane, so <math display='inline' xmlns='http://www.w3.org/1998/Math/MathML'><mrow><msubsup><mrow><mstyle mathvariant='bold'><mi>𝐧</mi></mstyle></mrow><mrow><mn>2</mn></mrow><mrow><mstyle mathvariant='sans-serif'><mi>𝖳</mi></mstyle></mrow></msubsup><msubsup><mrow><mstyle mathvariant='bold'><mi>𝐊</mi></mstyle></mrow><mrow><mn>2</mn></mrow><mrow><mo class='MathClass-bin' stretchy='false'>−</mo><mn>1</mn></mrow></msubsup><msub><mrow><mstyle mathvariant='bold'><mi>𝐱</mi></mstyle></mrow><mrow><mn>2</mn></mrow></msub> <mo class='MathClass-rel' stretchy='false'>=</mo> <mn>0</mn></mrow></math>.
+Thus the projected ray is the epipolar line </p><table class='equation-star'><tr><td>
+<math class='equation' display='block' xmlns='http://www.w3.org/1998/Math/MathML'><mrow><msub><mrow>
+       <mstyle mathvariant='bold-italic'><mi>ℓ</mi></mstyle></mrow><mrow><mn>2</mn></mrow></msub> <mo class='MathClass-rel' stretchy='false'>=</mo><msubsup><mrow> <mstyle mathvariant='bold'><mi>𝐊</mi></mstyle></mrow><mrow><mn>2</mn></mrow><mrow><mo class='MathClass-bin' stretchy='false'>−</mo><mstyle mathvariant='sans-serif'><mi>𝖳</mi></mstyle></mrow></msubsup><msub><mrow><mstyle mathvariant='bold'><mi>𝐧</mi></mstyle></mrow><mrow>
+<mn>2</mn></mrow></msub> <mo class='MathClass-rel' stretchy='false'>=</mo> <mstyle mathvariant='bold'><mi>𝐅</mi></mstyle><msub><mrow><mstyle mathvariant='bold'><mi>𝐱</mi></mstyle></mrow><mrow><mn>1</mn></mrow></msub><mo class='MathClass-punc' stretchy='false'>,</mo><mspace class='qquad' width='2em'></mspace><mstyle mathvariant='bold'><mi>𝐅</mi></mstyle> <mo class='MathClass-rel' stretchy='false'>=</mo><msubsup><mrow> <mstyle mathvariant='bold'><mi>𝐊</mi></mstyle></mrow><mrow><mn>2</mn></mrow><mrow><mo class='MathClass-bin' stretchy='false'>−</mo><mstyle mathvariant='sans-serif'><mi>𝖳</mi></mstyle></mrow></msubsup><msub><mrow><mo class='MathClass-open' stretchy='false'>[</mo><msub><mrow><mstyle mathvariant='bold'><mi>𝐑</mi></mstyle></mrow><mrow>
+<mn>2</mn></mrow></msub><mo class='MathClass-open' stretchy='false'>(</mo><msub><mrow><mstyle mathvariant='bold'><mi>𝐂</mi></mstyle></mrow><mrow><mn>1</mn></mrow></msub> <mo class='MathClass-bin' stretchy='false'>−</mo><msub><mrow><mstyle mathvariant='bold'><mi>𝐂</mi></mstyle></mrow><mrow><mn>2</mn></mrow></msub><mo class='MathClass-close' stretchy='false'>)</mo><mo class='MathClass-close' stretchy='false'>]</mo></mrow><mrow><mo class='MathClass-bin' stretchy='false'>×</mo></mrow></msub><msub><mrow><mstyle mathvariant='bold'><mi>𝐑</mi></mstyle></mrow><mrow><mn>2</mn></mrow></msub><msubsup><mrow><mstyle mathvariant='bold'><mi>𝐑</mi></mstyle></mrow><mrow><mn>1</mn></mrow><mrow><mstyle mathvariant='sans-serif'><mi>𝖳</mi></mstyle></mrow></msubsup><msubsup><mrow><mstyle mathvariant='bold'><mi>𝐊</mi></mstyle></mrow><mrow>
+<mn>1</mn></mrow><mrow><mo class='MathClass-bin' stretchy='false'>−</mo><mn>1</mn></mrow></msubsup><mo class='MathClass-punc' stretchy='false'>.</mo>
+</mrow></math></td></tr></table>
+<p class='indent'>   Here <math display='inline' xmlns='http://www.w3.org/1998/Math/MathML'><mrow><msub><mrow><mo class='MathClass-open' stretchy='false'>[</mo><mstyle mathvariant='bold'><mi>𝐚</mi></mstyle><mo class='MathClass-close' stretchy='false'>]</mo></mrow><mrow><mo class='MathClass-bin' stretchy='false'>×</mo></mrow></msub><mstyle mathvariant='bold'><mi>𝐛</mi></mstyle> <mo class='MathClass-rel' stretchy='false'>=</mo> <mstyle mathvariant='bold'><mi>𝐚</mi></mstyle> <mo class='MathClass-bin' stretchy='false'>×</mo><mstyle mathvariant='bold'><mi>𝐛</mi></mstyle></mrow></math>, and
+<math display='inline' xmlns='http://www.w3.org/1998/Math/MathML'><mstyle mathvariant='bold'><mi>𝐅</mi></mstyle></math> is the fundamental
+matrix. If <math display='inline' xmlns='http://www.w3.org/1998/Math/MathML'><mrow><msub><mrow><mstyle mathvariant='bold-italic'><mi>ℓ</mi></mstyle></mrow><mrow><mn>2</mn></mrow></msub> <mo class='MathClass-rel' stretchy='false'>=</mo> <msup><mrow><mo class='MathClass-open' stretchy='false'>(</mo><mi>a</mi><mo class='MathClass-punc' stretchy='false'>,</mo><mi>b</mi><mo class='MathClass-punc' stretchy='false'>,</mo><mi>c</mi><mo class='MathClass-close' stretchy='false'>)</mo></mrow><mrow><mstyle mathvariant='sans-serif'><mi>𝖳</mi></mstyle></mrow></msup></mrow></math>,
+the line is <math display='inline' xmlns='http://www.w3.org/1998/Math/MathML'><mrow><mi>a</mi><msub><mrow><mi>u</mi></mrow><mrow><mn>2</mn></mrow></msub> <mo class='MathClass-bin' stretchy='false'>+</mo> <mi>b</mi><msub><mrow><mi>v</mi></mrow><mrow><mn>2</mn></mrow></msub> <mo class='MathClass-bin' stretchy='false'>+</mo> <mi>c</mi> <mo class='MathClass-rel' stretchy='false'>=</mo> <mn>0</mn></mrow></math>;
+its scale is arbitrary. The cube corner selects one point on this line; its
+depth is not needed to construct the line. This construction requires
+<math display='inline' xmlns='http://www.w3.org/1998/Math/MathML'><mrow><msub><mrow><mstyle mathvariant='bold'><mi>𝐧</mi></mstyle></mrow><mrow><mn>2</mn></mrow></msub><mo class='MathClass-rel' stretchy='false'>≠</mo><mstyle mathvariant='bold'><mn>0</mn></mstyle></mrow></math> (a
+nondegenerate epipolar plane).
+</p></div><p class='noindent'> <a href='https://docs.opencv.org/4.1.1/da/de9/tutorial_py_epipolar_geometry.html'><span id='textcolor1'>OpenCV tutorial: Epipolar Geometry</span></a>
+</p>
+   <h4 class='subsectionHead' id='on-keypoints-and-calculus'><span class='titlemark'>A.3.1   </span> <a id='x1-5000A.3.1'></a>On Keypoints and Calculus</h4>
+<p class='noindent'>A lot of work has gone into describing points in images and into finding similar
+points in multiple images. What do you think the derivative of an image looks
+like?
+</p>
+   <figure class='figure'> 
+<p class='noindent' id='gptforestgreenjesse-hall-at-night-pixels-and-image-intensity'><img src="images/JesseNight.webp" width="2800" height="2800" alt="JesseNight" loading="lazy" /> <a id='x1-5001r12'></a>
+</p>
+<figcaption class='caption'><span class='id'>Figure A.12: </span><span class='content'>as a reminder, images are often stored as a grid of pixels. Pixels
+are  often  stored  as  a  vector  of  3  integers  (0–255)  representing  red,  green,
+blue. Grayscale pixels are a single integer so the image can be thought of a 3
+dimensional surface.                                                 </span></figcaption>
+   </figure>
+   <figure class='figure' id='x1-5004r13'><span id='gptforestgreenimage-intensity-as-a-surface-and-wireframe'></span> 
+<div class='subfigure'>
+<p class='noindent'></p><p class='noindent'><img src="images/jesse_surface_fig1_3_view_cropped.webp" width="1488" height="924" alt="jesse surface fig1 3 view cropped" loading="lazy" /> <a id='x1-5002r1'></a>
+</p>
+<div class='caption'><span class='id'><span class='cmr-9'>(a)</span></span><span class='content'>                              </span></div></div>                                  <div class='subfigure'>
+<p class='noindent'></p><p class='noindent'><img src="images/jesse_spline_fig1_3_view_cropped.webp" width="1489" height="920" alt="jesse spline fig1 3 view cropped" loading="lazy" /> <a id='x1-5003r2'></a>
+</p>
+<div class='caption'><span class='id'><span class='cmr-9'>(b)</span></span><span class='content'>                              </span></div></div> 
+<div class='caption'><span class='id'>Figure A.13:  </span><span class='content'>For  the  purpose  of  imagining  what  it  might  look  like  to
+take  the  derivative  of  an  image,  here  is  Left:  image  plotted  in  3D,  where
+the  height  is  the  intensity  (brightness)  of  the  image,  Right:  a  spline
+wireframe  visual  of  the  same.  What  do  you  think  the  first  derivative,
+<math display='inline' xmlns='http://www.w3.org/1998/Math/MathML'><mrow><msub><mrow><mi>I</mi></mrow><mrow><mi>x</mi></mrow></msub> <mo class='MathClass-rel' stretchy='false'>=</mo> <mfrac><mrow><mi mathvariant='italic'>∂𝐼</mi></mrow> 
+<mrow><mi mathvariant='italic'>∂𝑥</mi></mrow></mfrac></mrow></math>,
+might look like? <math display='inline' xmlns='http://www.w3.org/1998/Math/MathML'><mrow><msub><mrow><mi>I</mi></mrow><mrow><mi>y</mi></mrow></msub> <mo class='MathClass-rel' stretchy='false'>=</mo> <mfrac><mrow><mi mathvariant='italic'>∂𝐼</mi></mrow> 
+<mrow><mi mathvariant='italic'>∂𝑦</mi></mrow></mfrac></mrow></math>?
+<math display='inline' xmlns='http://www.w3.org/1998/Math/MathML'><mrow><msub><mrow><mi>I</mi></mrow><mrow><mi mathvariant='italic'>𝑥𝑦</mi></mrow></msub> <mo class='MathClass-rel' stretchy='false'>=</mo>  <mfrac><mrow><msup><mrow><mi>∂</mi></mrow><mrow><mn>2</mn></mrow></msup><mi>I</mi></mrow> 
+<mrow><mi mathvariant='italic'>∂𝑥</mi><mspace class='thinspace' width='0.17em'></mspace><mi mathvariant='italic'>∂𝑦</mi></mrow></mfrac></mrow></math>?
+</span></div>
+   </figure>
+   <figure class='figure'> 
+<div class='minipage'><p class='noindent'><img src="images/JesseNight_sobel_dx_red_blue.webp" width="2800" height="2800" alt="JesseNight sobel dx red blue" loading="lazy" />
+</p><p class='noindent'><math display='inline' xmlns='http://www.w3.org/1998/Math/MathML'><mrow><msub><mrow><mi>I</mi></mrow><mrow><mi>x</mi></mrow></msub> <mo class='MathClass-rel' stretchy='false'>=</mo> <mfrac><mrow><mi mathvariant='italic'>∂𝐼</mi></mrow> 
+<mrow><mi mathvariant='italic'>∂𝑥</mi></mrow></mfrac></mrow></math></p></div>                        <div class='minipage'><img src="images/JesseNight_sobel_dy_red_blue.webp" width="2800" height="2800" alt="JesseNight sobel dy red blue" loading="lazy" />
+<p class='noindent'><math display='inline' xmlns='http://www.w3.org/1998/Math/MathML'><mrow><msub><mrow><mi>I</mi></mrow><mrow><mi>y</mi></mrow></msub> <mo class='MathClass-rel' stretchy='false'>=</mo> <mfrac><mrow><mi mathvariant='italic'>∂𝐼</mi></mrow> 
+<mrow><mi mathvariant='italic'>∂𝑦</mi></mrow></mfrac></mrow></math></p></div>
+<div class='minipage'><img src="images/JesseNight_sobel_dxy_red_blue.webp" width="2800" height="2800" alt="JesseNight sobel dxy red blue" loading="lazy" />
+<p class='noindent'><math display='inline' xmlns='http://www.w3.org/1998/Math/MathML'><mrow><msub><mrow><mi>I</mi></mrow><mrow><mi mathvariant='italic'>𝑥𝑦</mi></mrow></msub> <mo class='MathClass-rel' stretchy='false'>=</mo>  <mfrac><mrow><msup><mrow><mi>∂</mi></mrow><mrow><mn>2</mn></mrow></msup><mi>I</mi></mrow> 
+<mrow><mi mathvariant='italic'>∂𝑥</mi><mspace class='thinspace' width='0.17em'></mspace><mi mathvariant='italic'>∂𝑦</mi></mrow></mfrac></mrow></math></p></div>
+   </figure>
+   <figure class='figure'> 
+<div class='minipage'><p class='noindent'><img src="images/JesseNight_sobel_dxx_red_blue.webp" width="2800" height="2800" alt="JesseNight sobel dxx red blue" loading="lazy" />
+</p><p class='noindent'><math display='inline' xmlns='http://www.w3.org/1998/Math/MathML'><mrow><msub><mrow><mi>I</mi></mrow><mrow><mi mathvariant='italic'>𝑥𝑥</mi></mrow></msub> <mo class='MathClass-rel' stretchy='false'>=</mo> <mfrac><mrow><msup><mrow><mi>∂</mi></mrow><mrow><mn>2</mn></mrow></msup><mi>I</mi></mrow> 
+<mrow><mi>∂</mi><msup><mrow><mi>x</mi></mrow><mrow><mn>2</mn></mrow></msup></mrow></mfrac> </mrow></math></p></div>                        <div class='minipage'><img src="images/JesseNight_sobel_dyy_red_blue.webp" width="2800" height="2800" alt="JesseNight sobel dyy red blue" loading="lazy" />
+<p class='noindent'><math display='inline' xmlns='http://www.w3.org/1998/Math/MathML'><mrow><msub><mrow><mi>I</mi></mrow><mrow><mi mathvariant='italic'>𝑦𝑦</mi></mrow></msub> <mo class='MathClass-rel' stretchy='false'>=</mo> <mfrac><mrow><msup><mrow><mi>∂</mi></mrow><mrow><mn>2</mn></mrow></msup><mi>I</mi></mrow> 
+<mrow><mi>∂</mi><msup><mrow><mi>y</mi></mrow><mrow><mn>2</mn></mrow></msup></mrow></mfrac> </mrow></math></p></div>
+<div class='minipage'><img src="images/JesseNight_sobel_dxy_red_blue.webp" width="2800" height="2800" alt="JesseNight sobel dxy red blue" loading="lazy" />
+<p class='noindent'><math display='inline' xmlns='http://www.w3.org/1998/Math/MathML'><mrow><msub><mrow><mi>I</mi></mrow><mrow><mi mathvariant='italic'>𝑥𝑦</mi></mrow></msub> <mo class='MathClass-rel' stretchy='false'>=</mo>  <mfrac><mrow><msup><mrow><mi>∂</mi></mrow><mrow><mn>2</mn></mrow></msup><mi>I</mi></mrow> 
+<mrow><mi mathvariant='italic'>∂𝑥</mi><mspace class='thinspace' width='0.17em'></mspace><mi mathvariant='italic'>∂𝑦</mi></mrow></mfrac></mrow></math></p></div>
+   </figure>
+<p class='indent'>   This gives a brief idea of how you might describe two keypoints in such a way
+that they might be matched. An in-depth explanation of features is beyond the scope
+of this section. To learn more, consider reviewing SIFT <span class='cite'>[<a href='#Xlowe2004distinctive'>99</a>]</span>, SURF <span class='cite'>[<a href='#Xbay2006surf'>22</a>]</span>,
+AKAZE <span class='cite'>[<a href='#Xalcantarilla2013fast'>23</a>]</span>, and ORB <span class='cite'>[<a href='#Xrublee2011orb'>24</a>]</span> for handcrafted features, or ALIKED <span class='cite'>[<a href='#Xzhao2023aliked'>118</a>]</span>,
+SuperPoint <span class='cite'>[<a href='#Xdetone2018superpoint'>28</a>]</span>, SuperGlue <span class='cite'>[<a href='#Xsarlin2020superglue'>26</a>]</span>, Lightglue <span class='cite'>[<a href='#Xlindenberger2023lightglue'>51</a>]</span>, LoFTR <span class='cite'>[<a href='#Xsun2021loftr'>102</a>]</span>, XoFTR <span class='cite'>[<a href='#Xtuzcuoglu2024xoftr'>82</a>]</span>, and
+MiNimA <span class='cite'>[<a href='#Xren2025minima'>74</a>]</span> for deep keypoints and feature matchers.
+</p>
+   <figure class='figure'> 
+<p class='noindent' id='gptforestgreenviewdependent-keypoint-motion-on-a-screw'><img src="images/junction_composite.webp" width="1850" height="1273" alt="Can a feature move without moving? Here we illustrate a clear and trackable keypoint that changes position as the camera moves." loading="lazy" /> <a id='x1-5005r14'></a>
+</p>
+<figcaption class='caption'><span class='id'>Figure A.14: </span><span class='content'>Can a feature move without moving? Here we illustrate a clear
+and trackable keypoint that changes position as the camera moves.          </span></figcaption>
+   </figure>
+   <figure class='figure'> 
+<p class='noindent' id='gptforestgreenapparent-feature-motion-in-the-quad-columns'><img src="images/columns_sparse_white.webp" width="1280" height="908" alt="columns sparse white" loading="lazy" />                                                                                            <img src="images/columns-rgb.webp" width="324" height="230" alt="columns rgb" loading="lazy" /> <a id='x1-5006r15'></a>
+</p>
+<figcaption class='caption'><span class='id'>Figure A.15: </span><span class='content'>This is a sparse point cloud from an orbit around Jesse–all the
+points are triangulated features detected in multiple images. There is a circle
+around the columns on the quad. There are diagonal features going up and
+to the left across the columns. It’s not screenshot trickery or point of view
+manipulation. I don’t believe this is an accident. The pattern is consistent across
+akaze and sift features so far. Why?                                    </span></figcaption>
+   </figure>
+   <figure class='figure'> 
+<p class='noindent' id='gptforestgreencolumn-and-background-intersections-across-viewpoints'><img src="images/four_camera_arc_composite.webp" width="1860" height="1200" alt="four camera arc composite" loading="lazy" /> <a id='x1-5007r16'></a>
+</p>
+<figcaption class='caption'><span class='id'>Figure A.16: </span><span class='content'>The columns have both a sidewalk and shadows behind them,
+both very straight. and viewing, column, shadow line/sidewalk, and grass, three
+pretty featureless surfaces under parallax yields feature “motion”           </span></figcaption>
+   </figure>
+   <figure class='figure'> 
+<p class='noindent' id='gptforestgreentriangulation-with-noisy-camera-poses'><img src="images/preba_closest_rays_centered.webp" width="2400" height="1062" alt="what happens if you have noisy data" loading="lazy" /> <a id='x1-5008r17'></a>
+</p>
+<figcaption class='caption'><span class='id'>Figure A.17: </span><span class='content'>what happens if you have noisy data                        </span></figcaption>
+   </figure>
+   <figure class='figure'> 
+<p class='noindent' id='gptforestgreenlens-distortion-in-the-pinhole-camera-model'><img src="images/calibration_cube130_cropped.webp" width="1753" height="1033" alt="what if the lens distorts the image?" loading="lazy" /> <a id='x1-5009r18'></a>
+</p>
+<figcaption class='caption'><span class='id'>Figure A.18: </span><span class='content'>what if the lens distorts the image?                         </span></figcaption>
+   </figure>
+   <figure class='figure'> 
+<p class='noindent' id='gptforestgreencheckerboard-views-for-camera-calibration'><img src="images/calibration_checkerboard_panels_cropped.webp" width="1671" height="1041" alt="calibration checkerboard panels cropped" loading="lazy" /> <a id='x1-5010r19'></a>
+</p>
+<figcaption class='caption'><span class='id'>Figure A.19: </span><span class='content'>                                                      </span></figcaption>
+   </figure>
+   <div class="draft"><h3 class='sectionHead' id='essential-and-fundamental-matrices'><span class='titlemark'>A.4   </span> <a id='x1-6000A.4'></a>Essential and Fundamental Matrices</h3>
+<p class='noindent'>The key distinction is that <math display='inline' xmlns='http://www.w3.org/1998/Math/MathML'><mstyle mathvariant='bold'><mi>𝐑</mi></mstyle></math>
+and <math display='inline' xmlns='http://www.w3.org/1998/Math/MathML'><mstyle mathvariant='bold'><mi>𝐭</mi></mstyle></math>
+transform 3D coordinates, whereas the essential and fundamental matrices constrain
+where corresponding image points can lie. Neither matrix is a general coordinate
+transformation.
+</p>
+   <h4 class='subsectionHead' id='world-to-camera'><span class='titlemark'>A.4.1   </span> <a id='x1-7000A.4.1'></a>World to Camera</h4>
+<p class='noindent'>For a world point <math display='inline' xmlns='http://www.w3.org/1998/Math/MathML'><msub><mrow><mstyle mathvariant='bold'><mi>𝐗</mi></mstyle></mrow><mrow><mi>w</mi></mrow></msub></math>,
+camera <math display='inline' xmlns='http://www.w3.org/1998/Math/MathML'><mi>i</mi></math>
+sees it in its own coordinate system as </p><table class='equation'><tr><td>
+<p class='indent'>
+</p><math class='equation' display='block' xmlns='http://www.w3.org/1998/Math/MathML'><mrow>
+             <mstyle class='label' id='x1-7001r4'></mstyle><msub><mrow><mstyle mathvariant='bold'><mi>𝐗</mi></mstyle></mrow><mrow><mi>i</mi></mrow></msub> <mo class='MathClass-rel' stretchy='false'>=</mo><msub><mrow> <mstyle mathvariant='bold'><mi>𝐑</mi></mstyle></mrow><mrow><mi>i</mi></mrow></msub><msub><mrow><mstyle mathvariant='bold'><mi>𝐗</mi></mstyle></mrow><mrow><mi>w</mi></mrow></msub> <mo class='MathClass-bin' stretchy='false'>+</mo><msub><mrow> <mstyle mathvariant='bold'><mi>𝐭</mi></mstyle></mrow><mrow><mi>i</mi></mrow></msub> <mo class='MathClass-rel' stretchy='false'>=</mo><msub><mrow> <mstyle mathvariant='bold'><mi>𝐑</mi></mstyle></mrow><mrow><mi>i</mi></mrow></msub><mo class='MathClass-open' stretchy='false'>(</mo><msub><mrow><mstyle mathvariant='bold'><mi>𝐗</mi></mstyle></mrow><mrow><mi>w</mi></mrow></msub> <mo class='MathClass-bin' stretchy='false'>−</mo><msub><mrow><mstyle mathvariant='bold'><mi>𝐂</mi></mstyle></mrow><mrow><mi>i</mi></mrow></msub><mo class='MathClass-close' stretchy='false'>)</mo><mo class='MathClass-punc' stretchy='false'>,</mo><mspace class='qquad' width='2em'></mspace><msub><mrow><mstyle mathvariant='bold'><mi>𝐂</mi></mstyle></mrow><mrow><mi>i</mi></mrow></msub> <mo class='MathClass-rel' stretchy='false'>=</mo> <mo class='MathClass-bin' stretchy='false'>−</mo><msubsup><mrow><mstyle mathvariant='bold'><mi>𝐑</mi></mstyle></mrow><mrow><mi>i</mi></mrow><mrow><mi>T</mi></mrow></msubsup><msub><mrow><mstyle mathvariant='bold'><mi>𝐭</mi></mstyle></mrow><mrow>
+<mi>i</mi></mrow></msub><mo class='MathClass-punc' stretchy='false'>.</mo>
+</mrow></math></td><td class='eq-no'>(A.4)</td></tr></table>
+<p class='noindent'>Here, <math display='inline' xmlns='http://www.w3.org/1998/Math/MathML'><msub><mrow><mstyle mathvariant='bold'><mi>𝐑</mi></mstyle></mrow><mrow><mi>i</mi></mrow></msub></math> is the world-to-camera
+rotation, and <math display='inline' xmlns='http://www.w3.org/1998/Math/MathML'><msub><mrow><mstyle mathvariant='bold'><mi>𝐂</mi></mstyle></mrow><mrow><mi>i</mi></mrow></msub></math>
+is the camera center in world coordinates. Projection gives a pixel: </p><table class='equation'><tr><td>
+<p class='indent'>
+</p><math class='equation' display='block' xmlns='http://www.w3.org/1998/Math/MathML'><mrow>
+                        <mstyle class='label' id='x1-7002r5'></mstyle><msub><mrow><mover accent='true'><mrow><mstyle mathvariant='bold'><mi>𝐱</mi></mstyle></mrow><mo accent='true'>~</mo></mover></mrow><mrow><mi>i</mi></mrow></msub> <mo class='MathClass-rel' stretchy='false'>∼</mo><msub><mrow><mstyle mathvariant='bold'><mi>𝐊</mi></mstyle></mrow><mrow><mi>i</mi></mrow></msub><mo class='MathClass-open' stretchy='false'>[</mo><msub><mrow><mstyle mathvariant='bold'><mi>𝐑</mi></mstyle></mrow><mrow><mi>i</mi></mrow></msub><mo class='MathClass-rel' stretchy='false'>∣</mo><msub><mrow><mstyle mathvariant='bold'><mi>𝐭</mi></mstyle></mrow><mrow><mi>i</mi></mrow></msub><mo class='MathClass-close' stretchy='false'>]</mo><msub><mrow><mover accent='true'><mrow><mstyle mathvariant='bold'><mi>𝐗</mi></mstyle></mrow><mo accent='true'>~</mo></mover></mrow><mrow><mi>w</mi></mrow></msub><mo class='MathClass-punc' stretchy='false'>.</mo>
+</mrow></math></td><td class='eq-no'>(A.5)</td></tr></table>
+<p class='noindent'>The tilde denotes homogeneous coordinates, and
+<math display='inline' xmlns='http://www.w3.org/1998/Math/MathML'><mrow> <mo class='MathClass-rel' stretchy='false'>∼</mo></mrow></math>
+means equality up to scale: perspective projection discards depth.
+</p>
+   <h4 class='subsectionHead' id='camera-to-camera'><span class='titlemark'>A.4.2   </span> <a id='x1-8000A.4.2'></a>Camera to Camera</h4>
+<p class='noindent'>Eliminating the world coordinates gives the relative transformation: </p><table class='equation'><tr><td>
+<p class='indent'>
+</p><math class='equation' display='block' xmlns='http://www.w3.org/1998/Math/MathML'><mrow>
+                         <mstyle class='label' id='x1-8001r6'></mstyle><msub><mrow><mstyle mathvariant='bold'><mi>𝐗</mi></mstyle></mrow><mrow><mn>2</mn></mrow></msub> <mo class='MathClass-rel' stretchy='false'>=</mo><msub><mrow> <mstyle mathvariant='bold'><mi>𝐑</mi></mstyle></mrow><mrow><mn>21</mn></mrow></msub><msub><mrow><mstyle mathvariant='bold'><mi>𝐗</mi></mstyle></mrow><mrow><mn>1</mn></mrow></msub> <mo class='MathClass-bin' stretchy='false'>+</mo><msub><mrow> <mstyle mathvariant='bold'><mi>𝐭</mi></mstyle></mrow><mrow><mn>21</mn></mrow></msub><mo class='MathClass-punc' stretchy='false'>,</mo>
+</mrow></math></td><td class='eq-no'>(A.6)</td></tr></table>
+<p class='noindent'></p><table class='equation'><tr><td>
+<p class='indent'>
+</p><math class='equation' display='block' xmlns='http://www.w3.org/1998/Math/MathML'><mrow>
+                   <mstyle class='label' id='x1-8002r7'></mstyle><msub><mrow><mstyle mathvariant='bold'><mi>𝐑</mi></mstyle></mrow><mrow><mn>21</mn></mrow></msub> <mo class='MathClass-rel' stretchy='false'>=</mo><msub><mrow> <mstyle mathvariant='bold'><mi>𝐑</mi></mstyle></mrow><mrow><mn>2</mn></mrow></msub><msubsup><mrow><mstyle mathvariant='bold'><mi>𝐑</mi></mstyle></mrow><mrow><mn>1</mn></mrow><mrow><mi>T</mi></mrow></msubsup><mo class='MathClass-punc' stretchy='false'>,</mo><mspace class='qquad' width='2em'></mspace><msub><mrow><mstyle mathvariant='bold'><mi>𝐭</mi></mstyle></mrow><mrow>
+<mn>21</mn></mrow></msub> <mo class='MathClass-rel' stretchy='false'>=</mo><msub><mrow> <mstyle mathvariant='bold'><mi>𝐭</mi></mstyle></mrow><mrow><mn>2</mn></mrow></msub> <mo class='MathClass-bin' stretchy='false'>−</mo><msub><mrow><mstyle mathvariant='bold'><mi>𝐑</mi></mstyle></mrow><mrow><mn>21</mn></mrow></msub><msub><mrow><mstyle mathvariant='bold'><mi>𝐭</mi></mstyle></mrow><mrow><mn>1</mn></mrow></msub><mo class='MathClass-punc' stretchy='false'>.</mo>
+</mrow></math></td><td class='eq-no'>(A.7)</td></tr></table>
+<p class='noindent'>These are the quantities that actually move a 3D point from one camera
+coordinate system into another. The world frame is useful for expressing both
+poses, but the relative geometry does not depend on the choice of world
+origin.
+</p>
+   <h4 class='subsectionHead' id='essential-matrix'><span class='titlemark'>A.4.3   </span> <a id='x1-9000A.4.3'></a>Essential Matrix</h4>
+<p class='noindent'>Convert pixels into normalized camera coordinates: </p><table class='equation'><tr><td>
+<p class='indent'>
+</p><math class='equation' display='block' xmlns='http://www.w3.org/1998/Math/MathML'><mrow>
+                          <mstyle class='label' id='x1-9001r8'></mstyle><msub><mrow><mover accent='true'><mrow><mstyle mathvariant='bold'><mi>𝐱</mi></mstyle></mrow><mo accent='true'>^</mo></mover></mrow><mrow><mi>i</mi></mrow></msub> <mo class='MathClass-rel' stretchy='false'>=</mo><msubsup><mrow> <mstyle mathvariant='bold'><mi>𝐊</mi></mstyle></mrow><mrow><mi>i</mi></mrow><mrow><mo class='MathClass-bin' stretchy='false'>−</mo><mn>1</mn></mrow></msubsup><msub><mrow><mover accent='true'><mrow><mstyle mathvariant='bold'><mi>𝐱</mi></mstyle></mrow><mo accent='true'>~</mo></mover></mrow><mrow>
+<mi>i</mi></mrow></msub><mo class='MathClass-punc' stretchy='false'>.</mo>
+</mrow></math></td><td class='eq-no'>(A.8)</td></tr></table>
+<p class='noindent'>A vector such as <math display='inline' xmlns='http://www.w3.org/1998/Math/MathML'><mrow><msub><mrow><mover accent='true'><mrow><mstyle mathvariant='bold'><mi>𝐱</mi></mstyle></mrow><mo accent='true'>^</mo></mover></mrow><mrow><mi>i</mi></mrow></msub> <mo class='MathClass-rel' stretchy='false'>=</mo> <msup><mrow><mo class='MathClass-open' stretchy='false'>[</mo><msub><mrow><mi>x</mi></mrow><mrow><mi>i</mi></mrow></msub><mo class='MathClass-punc' stretchy='false'>,</mo><msub><mrow><mi>y</mi></mrow><mrow><mi>i</mi></mrow></msub><mo class='MathClass-punc' stretchy='false'>,</mo><mn>1</mn><mo class='MathClass-close' stretchy='false'>]</mo></mrow><mrow><mi>T</mi></mrow></msup></mrow></math>
+specifies a viewing-ray direction, not a 3D location. The essential matrix is
+</p><table class='equation'><tr><td>
+<p class='indent'>
+</p><math class='equation' display='block' xmlns='http://www.w3.org/1998/Math/MathML'><mrow>
+<mstyle class='label' id='x1-9002r9'></mstyle><menclose notation='box'><mrow>   <mstyle mathvariant='bold'><mi>𝐄</mi></mstyle> <mo class='MathClass-rel' stretchy='false'>=</mo> <msub><mrow><mo class='MathClass-open' stretchy='false'>[</mo><msub><mrow><mstyle mathvariant='bold'><mi>𝐭</mi></mstyle></mrow><mrow><mn>21</mn></mrow></msub><mo class='MathClass-close' stretchy='false'>]</mo></mrow><mrow><mo class='MathClass-bin' stretchy='false'>×</mo></mrow></msub><msub><mrow><mstyle mathvariant='bold'><mi>𝐑</mi></mstyle></mrow><mrow><mn>21</mn></mrow></msub>                                                   </mrow></menclose><mo class='MathClass-punc' stretchy='false'>,</mo><mspace class='qquad' width='2em'></mspace><menclose notation='box'><mrow><msubsup><mrow>    <mover accent='true'><mrow><mstyle mathvariant='bold'><mi>𝐱</mi></mstyle></mrow><mo accent='true'>^</mo></mover></mrow><mrow><mn>2</mn></mrow><mrow><mi>T</mi></mrow></msubsup><mstyle mathvariant='bold'><mi>𝐄</mi></mstyle><msub><mrow><mover accent='true'><mrow><mstyle mathvariant='bold'><mi>𝐱</mi></mstyle></mrow><mo accent='true'>^</mo></mover></mrow><mrow>
+<mn>1</mn></mrow></msub> <mo class='MathClass-rel' stretchy='false'>=</mo> <mn>0</mn>                                                                                </mrow></menclose><mo class='MathClass-punc' stretchy='false'>.</mo>
+</mrow></math></td><td class='eq-no'>(A.9)</td></tr></table>
+<p class='noindent'>The notation <math display='inline' xmlns='http://www.w3.org/1998/Math/MathML'><mrow><msub><mrow><mo class='MathClass-open' stretchy='false'>[</mo><mstyle mathvariant='bold'><mi>𝐭</mi></mstyle><mo class='MathClass-close' stretchy='false'>]</mo></mrow><mrow><mo class='MathClass-bin' stretchy='false'>×</mo></mrow></msub><mstyle mathvariant='bold'><mi>𝐯</mi></mstyle> <mo class='MathClass-rel' stretchy='false'>=</mo> <mstyle mathvariant='bold'><mi>𝐭</mi></mstyle> <mo class='MathClass-bin' stretchy='false'>×</mo><mstyle mathvariant='bold'><mi>𝐯</mi></mstyle></mrow></math>
+represents a cross product as matrix multiplication. The constraint says that the
+two viewing rays and the baseline connecting the camera centers lie in one
+plane. It eliminates the unknown depths, leaving a constraint on the two ray
+directions.
+</p>
+   <h4 class='subsectionHead' id='fundamental-matrix'><span class='titlemark'>A.4.4   </span> <a id='x1-10000A.4.4'></a>Fundamental Matrix</h4>
+<p class='noindent'>The fundamental matrix expresses the same constraint directly in pixel coordinates:
+</p><table class='equation'><tr><td>
+<p class='indent'>
+</p><math class='equation' display='block' xmlns='http://www.w3.org/1998/Math/MathML'><mrow>
+<mstyle class='label' id='x1-10001r10'></mstyle><menclose notation='box'><mrow>   <mstyle mathvariant='bold'><mi>𝐅</mi></mstyle> <mo class='MathClass-rel' stretchy='false'>=</mo><msubsup><mrow> <mstyle mathvariant='bold'><mi>𝐊</mi></mstyle></mrow><mrow><mn>2</mn></mrow><mrow><mo class='MathClass-bin' stretchy='false'>−</mo><mi>T</mi></mrow></msubsup><mstyle mathvariant='bold'><mi>𝐄</mi></mstyle><msubsup><mrow><mstyle mathvariant='bold'><mi>𝐊</mi></mstyle></mrow><mrow>
+<mn>1</mn></mrow><mrow><mo class='MathClass-bin' stretchy='false'>−</mo><mn>1</mn></mrow></msubsup>                                                </mrow></menclose><mo class='MathClass-punc' stretchy='false'>,</mo><mspace class='qquad' width='2em'></mspace><menclose notation='box'><mrow><msubsup><mrow>    <mover accent='true'><mrow><mstyle mathvariant='bold'><mi>𝐱</mi></mstyle></mrow><mo accent='true'>~</mo></mover></mrow><mrow>
+<mn>2</mn></mrow><mrow><mi>T</mi></mrow></msubsup><mstyle mathvariant='bold'><mi>𝐅</mi></mstyle><msub><mrow><mover accent='true'><mrow><mstyle mathvariant='bold'><mi>𝐱</mi></mstyle></mrow><mo accent='true'>~</mo></mover></mrow><mrow>
+<mn>1</mn></mrow></msub> <mo class='MathClass-rel' stretchy='false'>=</mo> <mn>0</mn>                                                                                </mrow></menclose><mo class='MathClass-punc' stretchy='false'>.</mo>
+</mrow></math></td><td class='eq-no'>(A.10)</td></tr></table>
+<p class='noindent'>
+     </p><dl class='description'><dt class='description'>
+<math display='inline' xmlns='http://www.w3.org/1998/Math/MathML'><mrow><msub><mrow><mstyle mathvariant='bold'><mi>𝐑</mi></mstyle></mrow><mrow><mn>21</mn></mrow></msub><mo class='MathClass-punc' stretchy='false'>,</mo><msub><mrow><mstyle mathvariant='bold'><mi>𝐭</mi></mstyle></mrow><mrow><mn>21</mn></mrow></msub></mrow></math><span class='cmbx-10'>:</span> </dt><dd class='description'>
+     <p class='noindent'>Transform 3D camera coordinates into another camera’s 3D coordinates.
+     </p></dd><dt class='description'>
+<math display='inline' xmlns='http://www.w3.org/1998/Math/MathML'><mstyle mathvariant='bold'><mi>𝐄</mi></mstyle></math><span class='cmbx-10'>:</span> </dt><dd class='description'>
+     <p class='noindent'>Constrains corresponding normalized image coordinates, or viewing rays.
+     </p></dd><dt class='description'>
+<math display='inline' xmlns='http://www.w3.org/1998/Math/MathML'><mstyle mathvariant='bold'><mi>𝐅</mi></mstyle></math><span class='cmbx-10'>:</span> </dt><dd class='description'>
+     <p class='noindent'>Constrains corresponding pixel coordinates.</p></dd></dl>
+<p class='noindent'>An essential or fundamental matrix is not ordinarily defined between arbitrary
+coordinate systems, such as world XYZ and camera XYZ. These matrices
+describe two perspective views. Pixel coordinates should be undistorted for this
+model.
+</p>
+   <h4 class='subsectionHead' id='epipolar-geometry1'><span class='titlemark'>A.4.5   </span> <a id='x1-11000A.4.5'></a>Epipolar Geometry</h4>
+<p class='noindent'>Imagine selecting one corner of the cube in image 1:
+     </p><ol class='enumerate1'>
+<li class='enumerate' id='x1-11002x1'>Back-project that pixel into a ray from camera 1.
+     </li>
+<li class='enumerate' id='x1-11004x2'>Without depth, the corner could lie anywhere along that ray.
+     </li>
+<li class='enumerate' id='x1-11006x3'>Project those possible locations into camera 2.
+     </li>
+<li class='enumerate' id='x1-11008x4'>They trace an epipolar line in image 2.</li></ol>
+<p class='noindent'>Algebraically, </p><table class='equation'><tr><td>
+<p class='indent'>
+</p><math class='equation' display='block' xmlns='http://www.w3.org/1998/Math/MathML'><mrow>
+                            <mstyle class='label' id='x1-11009r11'></mstyle><msub><mrow><mstyle mathvariant='bold'><mi>𝐥</mi></mstyle></mrow><mrow><mn>2</mn></mrow></msub> <mo class='MathClass-rel' stretchy='false'>=</mo> <mstyle mathvariant='bold'><mi>𝐅</mi></mstyle><msub><mrow><mover accent='true'><mrow><mstyle mathvariant='bold'><mi>𝐱</mi></mstyle></mrow><mo accent='true'>~</mo></mover></mrow><mrow><mn>1</mn></mrow></msub><mo class='MathClass-punc' stretchy='false'>.</mo>
+</mrow></math></td><td class='eq-no'>(A.11)</td></tr></table>
+<p class='noindent'>If <math display='inline' xmlns='http://www.w3.org/1998/Math/MathML'><mrow><msub><mrow><mstyle mathvariant='bold'><mi>𝐥</mi></mstyle></mrow><mrow><mn>2</mn></mrow></msub> <mo class='MathClass-rel' stretchy='false'>=</mo> <msup><mrow><mo class='MathClass-open' stretchy='false'>[</mo><mi>a</mi><mo class='MathClass-punc' stretchy='false'>,</mo><mi>b</mi><mo class='MathClass-punc' stretchy='false'>,</mo><mi>c</mi><mo class='MathClass-close' stretchy='false'>]</mo></mrow><mrow><mi>T</mi></mrow></msup></mrow></math>, its line
+equation is <math display='inline' xmlns='http://www.w3.org/1998/Math/MathML'><mrow><mi mathvariant='italic'>𝑎𝑢</mi> <mo class='MathClass-bin' stretchy='false'>+</mo> <mi mathvariant='italic'>𝑏𝑣</mi> <mo class='MathClass-bin' stretchy='false'>+</mo> <mi>c</mi> <mo class='MathClass-rel' stretchy='false'>=</mo> <mn>0</mn></mrow></math>.
+The actual matching pixel must lie on that line: </p><table class='equation'><tr><td>
+<p class='indent'>
+</p><math class='equation' display='block' xmlns='http://www.w3.org/1998/Math/MathML'><mrow>
+                            <mstyle class='label' id='x1-11010r12'></mstyle><msubsup><mrow><mover accent='true'><mrow><mstyle mathvariant='bold'><mi>𝐱</mi></mstyle></mrow><mo accent='true'>~</mo></mover></mrow><mrow><mn>2</mn></mrow><mrow><mi>T</mi></mrow></msubsup><msub><mrow><mstyle mathvariant='bold'><mi>𝐥</mi></mstyle></mrow><mrow>
+<mn>2</mn></mrow></msub> <mo class='MathClass-rel' stretchy='false'>=</mo> <mn>0</mn><mo class='MathClass-punc' stretchy='false'>.</mo>
+</mrow></math></td><td class='eq-no'>(A.12)</td></tr></table>
+<p class='noindent'>The reverse direction is <math display='inline' xmlns='http://www.w3.org/1998/Math/MathML'><mrow><msub><mrow><mstyle mathvariant='bold'><mi>𝐥</mi></mstyle></mrow><mrow><mn>1</mn></mrow></msub> <mo class='MathClass-rel' stretchy='false'>=</mo><msup><mrow> <mstyle mathvariant='bold'><mi>𝐅</mi></mstyle></mrow><mrow><mi>T</mi></mrow></msup><msub><mrow><mover accent='true'><mrow><mstyle mathvariant='bold'><mi>𝐱</mi></mstyle></mrow><mo accent='true'>~</mo></mover></mrow><mrow><mn>2</mn></mrow></msub></mrow></math>.
+The fundamental matrix maps a point to a line, not to its matching point.
+Depth or an identified correspondence is needed to pick a location along the
+line.
+</p><p class='indent'>   The epipolar plane contains both camera centers and the cube corner. Its
+intersections with the two image planes are the epipolar lines. All epipolar lines in an
+image pass through its epipole, the projection of the other camera center, which may
+be outside the image or at infinity.
+</p>
+   <h4 class='subsectionHead' id='illustrating-the-geometry-with-the-cube'><span class='titlemark'>A.4.6   </span> <a id='x1-12000A.4.6'></a>Illustrating the Geometry with the Cube</h4>
+<p class='noindent'>Reuse two cameras and one cube corner: show its two viewing rays, the baseline, a
+translucent triangular epipolar plane, and the two lines where that plane
+intersects the image planes. Then hide the cube and slide a candidate point
+along the first ray: its projection travels along the second image’s epipolar
+line.
+</p><p class='indent'>   This gives the story: a pixel defines a ray; a second camera turns that ray into a
+line of possible matches; finding the match lets us triangulate. Two limitations are
+worth keeping in mind: epipolar geometry alone does not recover absolute
+scale, and pure rotation with no baseline cannot provide this triangulation
+constraint.
+</p></div>
+   <h3 class='sectionHead' id='latitude-and-longitude'><span class='titlemark'>A.5   </span> <a id='x1-13000A.5'></a>Latitude and Longitude</h3>
+   <figure class='figure'> 
+<p class='noindent' id='gptforestgreenlatitude-longitude-and-reference-meridians'><img src="images/globe_grid_conical_101_104_transparency_60_40_labeled_transparent.webp" width="1800" height="1266" alt="globe grid conical 101 104 transparency 60 40 labeled transparent" loading="lazy" /> <a id='x1-13001r20'></a>
+</p>
+<figcaption class='caption'><span class='id'>Figure A.20: </span><span class='content'>                                                      </span></figcaption>
+   </figure>
+<p class='indent'>   Polar Coordinates (latitude and longitude) are convenient for marking something
+on sphere-ish things like our dear Earth. We mark points vertically in degrees below
+or above the Equator (Latitude), horizontally in degrees around the rotational axis of
+our Earth (Longitude). </p><figure class='figure'> 
+<p class='noindent' id='gptforestgreenlengths-of-latitude-arcs-vary-with-longitude'><img src="images/latitude_longitude_pair_transparent.webp" width="3240" height="1404" alt="Lengths of latitude arcs vary with longitude." loading="lazy" /> <a id='x1-13002r21'></a>
+</p>
+<figcaption class='caption'><span class='id'>Figure A.21: </span><span class='content'>Lengths of latitude arcs vary with longitude.                 </span></figcaption>
+   </figure>
+<p class='indent'>   Please note that traveling fifteen degrees of latitude north or south on the surface
+of the planet is about the same distance anywhere. About a thousand miles (source:
+Google Maps). However traveling fifteen degrees horizontally, east/west, changes with
+your latitude. At the equator, it’s also about a thousand miles. However at
+<math display='inline' xmlns='http://www.w3.org/1998/Math/MathML'><mrow><mn>7</mn><msup><mrow><mn>5</mn></mrow><mrow><mo class='MathClass-bin' stretchy='false'>∘</mo></mrow></msup></mrow></math> north, traveling
+that same <math display='inline' xmlns='http://www.w3.org/1998/Math/MathML'><mrow><mn>1</mn><msup><mrow><mn>5</mn></mrow><mrow><mo class='MathClass-bin' stretchy='false'>∘</mo></mrow></msup></mrow></math>
+is only about three hundred miles. (again, source: google maps.) Simply, a
+distance of a degree in latitude depends on your longitude. It also depends on
+your distance from the center of the earth, which is simple if we assume
+the Earth is a sphere–unfortunately, it is not. It is a ”geoid” defined by a
+”spheroid”.
+</p>
+   <h3 class='sectionHead' id='geoid'><span class='titlemark'>A.6   </span> <a id='x1-14000A.6'></a>Geoid</h3>
+<p class='noindent'>Contrary to every globe you’ve ever seen, our planet isn’t a very good sphere at all.
+It’s lumpy, and to make matter’s worse, it’s kind of oblong. The sphere in the top left
+of Fig. <a href='#the-earth-is-a-smooshed-spheroid'>A.22</a> shows an exaggerated cartoon to help cement the concept. World
+Geodetic System 1984 (WGS84) defines a spheroid that we generally measure
+elevation against.
+</p>
+   <figure class='figure'> 
+<p class='noindent' id='the-earth-is-a-smooshed-spheroid'><img src="images/relief_globe_with_oblate_inset.webp" width="1980" height="1492" alt="The Earth is a smooshed spheroid. Top left is an exaggeration for illustration." loading="lazy" /> <a id='x1-14001r22'></a>
+</p>
+<figcaption class='caption'><span class='id'>Figure A.22: </span><span class='content'>The Earth is a smooshed spheroid. Top left is an exaggeration for
+illustration.                                                        </span></figcaption>
+   </figure>
+<p class='indent'>   WGS84 defines the semimajor axis as 6378137.0 m and the semiminor axis as
+<math display='inline' xmlns='http://www.w3.org/1998/Math/MathML'><mrow> <mo class='MathClass-rel' stretchy='false'>≈</mo></mrow></math>
+6356752.314245 m. I’m really sorry but I will not be leaving the exercise up to the
+reader. An ellipsoid in cartesian coordinates is, </p><table class='equation'><tr><td>
+<p class='indent'>
+</p><math class='equation' display='block' xmlns='http://www.w3.org/1998/Math/MathML'><mrow>
+                          <mstyle class='label' id='x1-14002r13'></mstyle><mfrac><mrow><msup><mrow><mi>x</mi></mrow><mrow><mn>2</mn></mrow></msup> <mo class='MathClass-bin' stretchy='false'>+</mo> <msup><mrow><mi>y</mi></mrow><mrow><mn>2</mn></mrow></msup></mrow>
+    <mrow><msup><mrow><mi>a</mi></mrow><mrow><mn>2</mn></mrow></msup></mrow></mfrac>   <mo class='MathClass-bin' stretchy='false'>+</mo> <mfrac><mrow><msup><mrow><mi>z</mi></mrow><mrow><mn>2</mn></mrow></msup></mrow> 
+<mrow><msup><mrow><mi>c</mi></mrow><mrow><mn>2</mn></mrow></msup></mrow></mfrac>  <mo class='MathClass-rel' stretchy='false'>=</mo> <mn>1</mn>
+</mrow></math></td><td class='eq-no'>(A.13)</td></tr></table>
+<p class='noindent'>where <math display='inline' xmlns='http://www.w3.org/1998/Math/MathML'><mi>a</mi></math> is the
+semimajor axis and <math display='inline' xmlns='http://www.w3.org/1998/Math/MathML'><mi>c</mi></math>
+is the semiminor axis. They define the horizontal cross sectional radius, the equatorial
+radius as <math display='inline' xmlns='http://www.w3.org/1998/Math/MathML'><msup><mrow><mi>r</mi></mrow><mrow><mn>2</mn></mrow></msup></math>
+instead of <math display='inline' xmlns='http://www.w3.org/1998/Math/MathML'><mrow><msup><mrow><mi>x</mi></mrow><mrow><mn>2</mn></mrow></msup> <mo class='MathClass-bin' stretchy='false'>+</mo> <msup><mrow><mi>y</mi></mrow><mrow><mn>2</mn></mrow></msup></mrow></math>
+using the Pythagorean theorem. </p><table class='equation'><tr><td>
+<p class='indent'>
+</p><math class='equation' display='block' xmlns='http://www.w3.org/1998/Math/MathML'><mrow>
+                           <mstyle class='label' id='x1-14003r14'></mstyle><mfrac><mrow><msup><mrow><mi>r</mi></mrow><mrow><mn>2</mn></mrow></msup></mrow>
+<mrow><msup><mrow><mi>a</mi></mrow><mrow><mn>2</mn></mrow></msup></mrow></mfrac> <mo class='MathClass-bin' stretchy='false'>+</mo> <mfrac><mrow><msup><mrow><mi>z</mi></mrow><mrow><mn>2</mn></mrow></msup></mrow> 
+<mrow><msup><mrow><mi>c</mi></mrow><mrow><mn>2</mn></mrow></msup></mrow></mfrac>  <mo class='MathClass-rel' stretchy='false'>=</mo> <mn>1</mn><mo class='MathClass-punc' stretchy='false'>.</mo>
+</mrow></math></td><td class='eq-no'>(A.14)</td></tr></table>
+<p class='noindent'>From here, we go from cylindrical, <math display='inline' xmlns='http://www.w3.org/1998/Math/MathML'><mi>r</mi></math>
+and <math display='inline' xmlns='http://www.w3.org/1998/Math/MathML'><mi>z</mi></math> coordinates to
+spherical coordinates <math display='inline' xmlns='http://www.w3.org/1998/Math/MathML'><mi>R</mi></math>
+and <math display='inline' xmlns='http://www.w3.org/1998/Math/MathML'><mi>𝜃</mi></math>,
+which is the angle above the horizon, or for our purposes, latitude. Along the edge of the
+ellipsoid <math display='inline' xmlns='http://www.w3.org/1998/Math/MathML'><mi>R</mi></math>,
+<math display='inline' xmlns='http://www.w3.org/1998/Math/MathML'><mrow><mi>r</mi> <mo class='MathClass-rel' stretchy='false'>=</mo> <mi>R</mi><mi class='loglike'>cos</mi><mo>⁡</mo><mo class='MathClass-open' stretchy='false'>(</mo><mi>𝜃</mi><mo class='MathClass-close' stretchy='false'>)</mo></mrow></math> and
+<math display='inline' xmlns='http://www.w3.org/1998/Math/MathML'><mrow><mi>z</mi> <mo class='MathClass-rel' stretchy='false'>=</mo> <mi>R</mi><mi class='loglike'>sin</mi><mo>⁡</mo><mo class='MathClass-open' stretchy='false'>(</mo><mi>𝜃</mi><mo class='MathClass-close' stretchy='false'>)</mo></mrow></math>.
+</p>
+   <table class='equation'><tr><td>
+<p class='indent'>
+</p><math class='equation' display='block' xmlns='http://www.w3.org/1998/Math/MathML'><mrow>
+                     <mstyle class='label' id='x1-14004r15'></mstyle><mfrac><mrow><msup><mrow><mi>R</mi></mrow><mrow><mn>2</mn></mrow></msup> <mi class='loglike'>cos</mi><mo>⁡</mo><msup><mrow><mo class='MathClass-open' stretchy='false'>(</mo><mi>𝜃</mi><mo class='MathClass-close' stretchy='false'>)</mo></mrow><mrow><mn>2</mn></mrow></msup></mrow>
+       <mrow><msup><mrow><mi>a</mi></mrow><mrow><mn>2</mn></mrow></msup></mrow></mfrac>    <mo class='MathClass-bin' stretchy='false'>+</mo> <mfrac><mrow><msup><mrow><mi>R</mi></mrow><mrow><mn>2</mn></mrow></msup> <mi class='loglike'>sin</mi><mo>⁡</mo><msup><mrow><mo class='MathClass-open' stretchy='false'>(</mo><mi>𝜃</mi><mo class='MathClass-close' stretchy='false'>)</mo></mrow><mrow><mn>2</mn></mrow></msup></mrow> 
+       <mrow><msup><mrow><mi>c</mi></mrow><mrow><mn>2</mn></mrow></msup></mrow></mfrac>        <mo class='MathClass-rel' stretchy='false'>=</mo> <mn>1</mn>
+</mrow></math></td><td class='eq-no'>(A.15)</td></tr></table>
+<p class='noindent'></p><table class='equation'><tr><td>
+<p class='indent'>
+</p><math class='equation' display='block' xmlns='http://www.w3.org/1998/Math/MathML'><mrow>
+                      <mstyle class='label' id='x1-14005r16'></mstyle><msup><mrow><mi>R</mi></mrow><mrow><mn>2</mn></mrow></msup> <mrow><mo fence='true' form='prefix'>(</mo><mrow><mfrac><mrow> <mi class='loglike'>cos</mi><mo>⁡</mo><msup><mrow><mo class='MathClass-open' stretchy='false'>(</mo><mi>𝜃</mi><mo class='MathClass-close' stretchy='false'>)</mo></mrow><mrow><mn>2</mn></mrow></msup></mrow>
+    <mrow><msup><mrow><mi>a</mi></mrow><mrow><mn>2</mn></mrow></msup></mrow></mfrac>      <mo class='MathClass-bin' stretchy='false'>+</mo> <mfrac><mrow><mi class='loglike'>sin</mi><mo>⁡</mo><msup><mrow><mo class='MathClass-open' stretchy='false'>(</mo><mi>𝜃</mi><mo class='MathClass-close' stretchy='false'>)</mo></mrow><mrow><mn>2</mn></mrow></msup></mrow> 
+    <mrow><msup><mrow><mi>c</mi></mrow><mrow><mn>2</mn></mrow></msup></mrow></mfrac>     </mrow><mo fence='true' form='postfix'>)</mo></mrow> <mo class='MathClass-rel' stretchy='false'>=</mo> <mn>1</mn>
+</mrow></math></td><td class='eq-no'>(A.16)</td></tr></table>
+<p class='noindent'>
+</p><p class='indent'>   then bring combine the fractions, isolate
+<math display='inline' xmlns='http://www.w3.org/1998/Math/MathML'><msup><mrow><mi>R</mi></mrow><mrow><mn>2</mn></mrow></msup></math>, and
+take the square root. </p><table class='equation'><tr><td>
+<p class='indent'>
+</p><math class='equation' display='block' xmlns='http://www.w3.org/1998/Math/MathML'><mrow>
+                    <mstyle class='label' id='x1-14006r17'></mstyle><msup><mrow><mi>R</mi></mrow><mrow><mn>2</mn></mrow></msup> <mrow><mo fence='true' form='prefix'>(</mo><mrow><mfrac><mrow><msup><mrow><mi>c</mi></mrow><mrow><mn>2</mn></mrow></msup> <mi class='loglike'>cos</mi><mo>⁡</mo><msup><mrow><mo class='MathClass-open' stretchy='false'>(</mo><mi>𝜃</mi><mo class='MathClass-close' stretchy='false'>)</mo></mrow><mrow><mn>2</mn></mrow></msup> <mo class='MathClass-bin' stretchy='false'>+</mo> <msup><mrow><mi>a</mi></mrow><mrow><mn>2</mn></mrow></msup><mstyle> <mi class='loglike'>sin</mi><mo>⁡</mo></mstyle><msup><mrow><mo class='MathClass-open' stretchy='false'>(</mo><mi>𝜃</mi><mo class='MathClass-close' stretchy='false'>)</mo></mrow><mrow><mn>2</mn></mrow></msup></mrow>
+              <mrow><msup><mrow><mi>a</mi></mrow><mrow><mn>2</mn></mrow></msup><msup><mrow><mi>c</mi></mrow><mrow><mn>2</mn></mrow></msup></mrow></mfrac>               </mrow><mo fence='true' form='postfix'>)</mo></mrow> <mo class='MathClass-rel' stretchy='false'>=</mo> <mn>1</mn><mo class='MathClass-punc' stretchy='false'>,</mo>
+</mrow></math></td><td class='eq-no'>(A.17)</td></tr></table>
+<p class='noindent'></p><table class='equation'><tr><td>
+<p class='indent'>
+</p><math class='equation' display='block' xmlns='http://www.w3.org/1998/Math/MathML'><mrow>
+                     <mstyle class='label' id='x1-14007r18'></mstyle><msup><mrow><mi>R</mi></mrow><mrow><mn>2</mn></mrow></msup> <mo class='MathClass-rel' stretchy='false'>=</mo>             <mfrac><mrow><msup><mrow><mi>a</mi></mrow><mrow><mn>2</mn></mrow></msup><msup><mrow><mi>c</mi></mrow><mrow><mn>2</mn></mrow></msup></mrow> 
+<mrow><msup><mrow><mi>c</mi></mrow><mrow><mn>2</mn></mrow></msup> <mi class='loglike'>cos</mi><mo>⁡</mo><msup><mrow><mo class='MathClass-open' stretchy='false'>(</mo><mi>𝜃</mi><mo class='MathClass-close' stretchy='false'>)</mo></mrow><mrow><mn>2</mn></mrow></msup> <mo class='MathClass-bin' stretchy='false'>+</mo> <msup><mrow><mi>a</mi></mrow><mrow><mn>2</mn></mrow></msup><mstyle> <mi class='loglike'>sin</mi><mo>⁡</mo></mstyle><msup><mrow><mo class='MathClass-open' stretchy='false'>(</mo><mi>𝜃</mi><mo class='MathClass-close' stretchy='false'>)</mo></mrow><mrow><mn>2</mn></mrow></msup></mrow></mfrac><mo class='MathClass-punc' stretchy='false'>,</mo>
+</mrow></math></td><td class='eq-no'>(A.18)</td></tr></table>
+<p class='noindent'></p><table class='equation'><tr><td>
+<p class='indent'>
+</p><math class='equation' display='block' xmlns='http://www.w3.org/1998/Math/MathML'><mrow>
+                   <mstyle class='label' id='x1-14008r19'></mstyle><mi>R</mi><mo class='MathClass-open' stretchy='false'>(</mo><mi>𝜃</mi><mo class='MathClass-close' stretchy='false'>)</mo> <mo class='MathClass-rel' stretchy='false'>=</mo>                <mfrac><mrow><mi mathvariant='italic'>𝑎𝑐</mi></mrow> 
+<mrow><msqrt><mrow><msup><mrow><mi>c</mi></mrow><mrow><mn>2</mn> </mrow> </msup>  <mi class='loglike'>cos</mi><mo>⁡</mo> <msup><mrow><mo class='MathClass-open' stretchy='false'>(</mo><mi>𝜃</mi><mo class='MathClass-close' stretchy='false'>)</mo></mrow><mrow><mn>2</mn> </mrow> </msup> <mo class='MathClass-bin' stretchy='false'>+</mo> <msup><mrow><mi>a</mi></mrow><mrow><mn>2</mn> </mrow> </msup> <mstyle> <mi class='loglike'>sin</mi><mo>⁡</mo></mstyle> <msup><mrow><mo class='MathClass-open' stretchy='false'>(</mo><mi>𝜃</mi><mo class='MathClass-close' stretchy='false'>)</mo></mrow><mrow><mn>2</mn></mrow></msup></mrow></msqrt></mrow></mfrac><mo class='MathClass-punc' stretchy='false'>.</mo>
+</mrow></math></td><td class='eq-no'>(A.19)</td></tr></table>
+<p class='noindent'>If latitude lines emanated from the center of the Earth, we’d be good to go.
+Unfortunately, the latitude illustration in Fig. <a href='#the-earth-is-a-smooshed-spheroid'>A.22</a> is incorrect. Latitude and
+longitude lines do not emanate from the center of the earth. They point <span class='cmti-10'>down. </span>They
+point <span class='cmti-10'>normal to the plane tangent to the spheroid.</span>
+</p>
+   <figure class='figure'> 
+<p class='noindent' id='geodetic-latitude-on-wgs-spheroid'><img src="images/latitude_geodetic.webp" width="1600" height="1156" alt="Not only is the earth not a sphere, the stupid latitude lines aren’t even centered on the center of the earth." loading="lazy" /> <a id='x1-14009r23'></a>
+</p>
+<figcaption class='caption'><span class='id'>Figure A.23: </span><span class='content'>Not only is the earth not a sphere, the stupid latitude lines aren’t
+even centered on the center of the earth.                                </span></figcaption>
+   </figure>
+   <table class='equation'><tr><td>
+<p class='indent'>
+</p><math class='equation' display='block' xmlns='http://www.w3.org/1998/Math/MathML'><mrow>
+                   <mstyle class='label' id='x1-14010r20'></mstyle><mi>R</mi><mo class='MathClass-open' stretchy='false'>(</mo><mi>𝜃</mi><mo class='MathClass-close' stretchy='false'>)</mo> <mo class='MathClass-rel' stretchy='false'>=</mo> <msqrt><mrow><mfrac><mrow><msup><mrow><mo class='MathClass-open' stretchy='false'>(</mo><msup><mrow><mi>a</mi></mrow><mrow><mn>2</mn> </mrow> </msup>  <mi class='loglike'>cos</mi><mo>⁡</mo>  <mi>𝜃</mi><mo class='MathClass-close' stretchy='false'>)</mo></mrow><mrow><mn>2</mn> </mrow> </msup> <mo class='MathClass-bin' stretchy='false'>+</mo> <msup><mrow><mo class='MathClass-open' stretchy='false'>(</mo><msup><mrow><mi>c</mi></mrow><mrow><mn>2</mn> </mrow> </msup> <mstyle> <mi class='loglike'>sin</mi><mo>⁡</mo></mstyle>  <mi>𝜃</mi><mo class='MathClass-close' stretchy='false'>)</mo></mrow><mrow><mn>2</mn> </mrow> </msup> </mrow>
+  <mrow><msup><mrow><mo class='MathClass-open' stretchy='false'>(</mo><mi>c</mi><mi class='loglike'>sin</mi><mo>⁡</mo><mi>𝜃</mi><mo class='MathClass-close' stretchy='false'>)</mo></mrow><mrow><mn>2</mn></mrow></msup> <mo class='MathClass-bin' stretchy='false'>+</mo> <msup><mrow><mo class='MathClass-open' stretchy='false'>(</mo><mi>c</mi><mstyle><mi class='loglike'>sin</mi><mo>⁡</mo></mstyle><mi>𝜃</mi><mo class='MathClass-close' stretchy='false'>)</mo></mrow><mrow><mn>2</mn></mrow></msup></mrow></mfrac></mrow></msqrt>
+</mrow></math></td><td class='eq-no'>(A.20)</td></tr></table>
+<p class='noindent'>
+</p>
+   <figure class='figure'> 
+<p class='noindent' id='drone-images-come-with-latitude-longitude-and-altitude'><img src="images/globe_cube_shared_coordinate_arcs_transparent.webp" width="2200" height="1759" alt="Drone images come with latitude, longitude, and altitude." loading="lazy" /> <a id='x1-14011r24'></a>
+</p>
+<figcaption class='caption'><span class='id'>Figure A.24: </span><span class='content'>Drone images come with latitude, longitude, and altitude.      </span></figcaption>
+   </figure>
+<p class='indent'>   sdfasdf
+</p>
+   <figure class='figure'> 
+<p class='noindent' id='eastnorthup-coordinates-on-a-local-tangent-plane'><img src="images/globe_cube_shared_enu_transparent.webp" width="2200" height="1759" alt="East–North–Up coordinates on a local tangent plane" loading="lazy" /> <a id='x1-14012r25'></a>
+</p>
+<figcaption class='caption'><span class='id'>Figure A.25: </span><span class='content'>East–North–Up coordinates on a local tangent plane          </span></figcaption>
+   </figure>
+   <figure class='figure'> 
+<p class='noindent' id='local-tangent-plane-on-earth'><img src="images/globe_cube_tangent_view_0_hide2_transparent.webp" width="2200" height="1229" alt="Local tangent plane on Earth" loading="lazy" /> <a id='x1-14013r26'></a>
+</p>
+<figcaption class='caption'><span class='id'>Figure A.26: </span><span class='content'>Local tangent plane on Earth                              </span></figcaption>
+   </figure>
+   <h3 class='sectionHead' id='bundle-adjustment-for-sequential-imagery'><span class='titlemark'>A.7   </span> <a id='x1-15000A.7'></a>Bundle Adjustment for Sequential Imagery</h3>
+<div class='center'>
+<p class='noindent'>
+</p><p class='noindent'><img src="images/ba4s.webp" width="1264" height="956" alt="ba4s" loading="lazy" /></p></div>
+   <h3 class='sectionHead' id='video-based-d'><span class='titlemark'>A.8   </span> <a id='x1-16000A.8'></a>Video Based 3D</h3>
+<div class='center'>
+<p class='noindent'>
+</p><p class='noindent'><img src="images/vb3d3.webp" width="1264" height="832" alt="vb3d3" loading="lazy" /></p></div>
+<p class='noindent'>
+</p>
+   <h2 class='likechapterHead' id='bibliography'><a id='x1-17000'></a>Bibliography</h2>
+     <div class='thebibliography'>
+     <p class='bibitem'><span class='biblabel'>
+ [99] <span class='bibsp'>   </span></span><a id='Xlowe2004distinctive'></a>D. G.   Lowe,   “Distinctive   image   features   from   scale-invariant
+     keypoints,” <span class='cmti-10'>International Journal of Computer Vision</span>, vol. 60, no. 2, pp.
+     91–110, 2004.
+     </p>
+     <p class='bibitem'><span class='biblabel'>
+ [22] <span class='bibsp'>   </span></span><a id='Xbay2006surf'></a>H. Bay, T. Tuytelaars, and L. Van Gool, “SURF: Speeded up robust
+     features,” in <span class='cmti-10'>Computer Vision – ECCV 2006</span>, 2006, pp. 404–417.
+     </p>
+     <p class='bibitem'><span class='biblabel'>
+ [23] <span class='bibsp'>   </span></span><a id='Xalcantarilla2013fast'></a>P. F. Alcantarilla, J. Nuevo, and A. Bartoli, “Fast explicit diffusion
+     for accelerated features in nonlinear scale spaces,” in <span class='cmti-10'>Proceedings of the
+     British Machine Vision Conference (BMVC)</span>, 2013, pp. 13.1–13.11.
+     </p>
+     <p class='bibitem'><span class='biblabel'>
+ [24] <span class='bibsp'>   </span></span><a id='Xrublee2011orb'></a>E. Rublee,  V. Rabaud,  K. Konolige,  and  G. Bradski,  “ORB:  An
+     efficient  alternative  to  SIFT  or  SURF,”  in  <span class='cmti-10'>Proceedings  of  the  IEEE
+     International  Conference  on  Computer  Vision  (ICCV)</span>,   2011,   pp.
+     2564–2571.
+     </p>
+     <p class='bibitem'><span class='biblabel'>
+ [118]<span class='bibsp'>   </span></span><a id='Xzhao2023aliked'></a>X. Zhao,  X. Wu,  W. Chen,  P. C. Y.  Chen,  Q. Xu,  and  Z. Li,
+     “ALIKED:  A  lighter  keypoint  and  descriptor  extraction  network  via
+     deformable transformation,” <span class='cmti-10'>IEEE Transactions on Instrumentation and
+     Measurement</span>, vol. 72, pp. 1–16, 2023.
+     </p>
+     <p class='bibitem'><span class='biblabel'>
+ [28] <span class='bibsp'>   </span></span><a id='Xdetone2018superpoint'></a>D. DeTone,                         T. Malisiewicz,                         and
+     A. Rabinovich, “SuperPoint: Self-supervised interest point detection and
+     description,” in <span class='cmti-10'>Proceedings of the IEEE/CVF Conference on Computer
+     Vision and Pattern Recognition Workshops</span>, 2018, pp. 224–236.
+     </p>
+     <p class='bibitem'><span class='biblabel'>
+ [26] <span class='bibsp'>   </span></span><a id='Xsarlin2020superglue'></a>P.-E.   Sarlin,   D. DeTone,   T. Malisiewicz,   and   A. Rabinovich,
+     “SuperGlue:  Learning  feature  matching  with  graph  neural  networks,”
+     in <span class='cmti-10'>Proceedings of the IEEE/CVF Conference on Computer Vision and
+     Pattern Recognition</span>, 2020, pp. 4938–4947.
+     </p>
+     <p class='bibitem'><span class='biblabel'>
+ [51] <span class='bibsp'>   </span></span><a id='Xlindenberger2023lightglue'></a>P. Lindenberger, P.-E. Sarlin, and M. Pollefeys, “LightGlue: Local
+     feature  matching  at  light  speed,”  in  <span class='cmti-10'>Proceedings  of  the  IEEE/CVF
+     International Conference on Computer Vision</span>, 2023, pp. 17 627–17 638.
+     </p>
+     <p class='bibitem'><span class='biblabel'>
+ [102]<span class='bibsp'>   </span></span><a id='Xsun2021loftr'></a>J. Sun,   Z. Shen,   Y. Wang,   H. Bao,   and   X. Zhou,   “LoFTR:
+     Detector-free local feature matching with transformers,” in <span class='cmti-10'>Proceedings of
+     the IEEE/CVF Conference on Computer Vision and Pattern Recognition</span>,
+     2021, pp. 8922–8931.
+     </p>
+     <p class='bibitem'><span class='biblabel'>
+ [82] <span class='bibsp'>   </span></span><a id='Xtuzcuoglu2024xoftr'></a>Ö. Tuzcuoğlu, A. Köksal, B. Sofu, S. Kalkan, and A. A. Alatan,
+     “XoFTR: Cross-modal feature matching transformer,” in <span class='cmti-10'>Proceedings of
+     the IEEE/CVF Conference on Computer Vision and Pattern Recognition
+     Workshops</span>, 2024, pp. 4275–4286.
+     </p>
+     <p class='bibitem'><span class='biblabel'>
+ [74] <span class='bibsp'>   </span></span><a id='Xren2025minima'></a>J. Ren, X. Jiang, Z. Li, D. Liang, X. Zhou, and X. Bai, “MINIMA:
+     Modality invariant image matching,” in <span class='cmti-10'>Proceedings of the IEEE/CVF
+     Conference  on  Computer  Vision  and  Pattern  Recognition</span>,  2025,  pp.
+     23 059–23 068.
+</p>
+     </div>
+</main></body> 
+</html>
